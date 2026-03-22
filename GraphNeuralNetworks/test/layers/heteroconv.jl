@@ -179,4 +179,12 @@
         y = HeteroGraphConv((:A, :to, :A) => AGNNConv())(hg_AA, (; A = x))
         @test y.A ≈ AGNNConv()(GNNGraph(s, t), x)
     end
+
+    @testset "GatedGraphConv" begin
+        x = (A = rand(Float32, 4, 2), B = rand(Float32, 4, 3))
+        layers = HeteroGraphConv((:A, :to, :B) => GatedGraphConv(4, 2),
+                                 (:B, :to, :A) => GatedGraphConv(4, 2));
+        y = layers(hg, x);
+        @test size(y.A) == (4, 2) && size(y.B) == (4, 3)
+    end
 end
