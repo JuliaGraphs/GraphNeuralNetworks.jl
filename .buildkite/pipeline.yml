@@ -104,3 +104,9 @@ steps:
       GNN_TEST_AMDGPU: "true"
       GNN_TEST_CPU: "false"
     timeout_in_minutes: 60
+
+  - label: "A665 GPU canary"
+    command: 'nvidia-smi -L; nvidia-smi --query-gpu=uuid,name,memory.total,memory.free,driver_version --format=csv,noheader; id; hostname; nproc'
+    agents:
+      queue: "cuda"
+    timeout_in_minutes: 15
