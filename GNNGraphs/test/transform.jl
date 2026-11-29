@@ -890,25 +890,33 @@ end
 
 @testitem "ppr_diffusion" setup=[GraphsTestModule] begin
     using .GraphsTestModule
-    for GRAPH_T in GRAPH_TYPES
-        if GRAPH_T == :coo
-            s = [1, 1, 2, 3]
-            t = [2, 3, 4, 5]
-            eweights = [0.1, 0.2, 0.3, 0.4]
-
-            g = GNNGraph(s, t, eweights)
-
-            g_new = ppr_diffusion(g)
-            w_new = get_edge_weight(g_new)
-
-            check_ew = Float32[0.012749999
-                            0.025499998
-                            0.038249996
-                            0.050999995]
-
-            @test w_new ≈ check_ew
-        end
+    s = [1, 1, 2, 3, 4]
+    t = [2, 3, 4, 5, 5]
+    w = [1, 2, 3, 4, 0]
+    alpha = 0.25
+    # Only direct transitions contribute to the PPR entries for these edges.
+    expected = alpha * (1 - alpha) .* [1/3, 2/3, 1, 1, 0]
+    for weights in (w, 10 .* w)
+        g = ppr_diffusion(GNNGraph(s, t, weights); alpha)
+        @test get_edge_weight(g) ≈ expected
     end
+
+    # On a complete graph every off-diagonal PPR entry is (1 - alpha) / (n - alpha).
+    complete = GNNGraph(complete_digraph(8))
+    @test get_edge_weight(ppr_diffusion(complete)) ≈ fill((1 - 0.85f0) / (8 - 0.85f0), 56)
+
+    # Parallel edges can overflow even before their source's total is computed.
+    for T in (Float32, Float64)
+        weights = T[floatmax(T), floatmax(T), floatmax(T), nextfloat(zero(T))]
+        g = GNNGraph([1, 1, 1, 2], [2, 2, 3, 4], weights)
+        @test get_edge_weight(ppr_diffusion(g; alpha = T(0.5))) ≈ T[1/6, 1/6, 1/12, 1/4]
+    end
+
+    function first_weight(w)
+        g = GNNGraph([1, 1], [2, 3], w)
+        return first(get_edge_weight(ppr_diffusion(g; alpha)))
+    end
+    @test only(gradient(first_weight, [1.0, 2.0])) ≈ alpha * (1 - alpha) / 9 .* [2, -1]
 end
 
 @testitem "graph transform ops set is_coalesced=false" setup=[GraphsTestModule] begin
