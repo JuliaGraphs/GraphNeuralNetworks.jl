@@ -6,6 +6,13 @@
     @test_throws ArgumentError GNNGraph(([1.0, 2.0], [2.0, 1.0]); num_nodes = 2)
     @test_throws ArgumentError GNNGraph(([1.5, 2.0], [2.0, 1.0]); num_nodes = 2)
     @test_throws ArgumentError GNNGraph((["1", "2"], ["2", "1"]); num_nodes = 2)
+    @test_throws ArgumentError GNNGraph(([1.0, 2.0], [2.0, 1.0]); num_nodes = 2, graph_type = :sparse)
+    @test_throws ArgumentError GNNGraph(([1.0, 2.0], [2.0, 1.0]); num_nodes = 2, graph_type = :dense)
+
+    g = GNNGraph(([1, 2], [2, 1]); num_nodes = 2)
+    @test_throws ArgumentError add_edges(g, [1.0], [2.0])
+    hg = GNNHeteroGraph((:A, :e, :B) => ([1, 2], [2, 1]))
+    @test_throws ArgumentError add_edges(hg, (:A, :e, :B), [1.0], [2.0])
 
     @test_throws ArgumentError GNNGraph(
         ([1, 2], [2, 1]); num_nodes = 2, graph_indicator = [1.0, 1.0]

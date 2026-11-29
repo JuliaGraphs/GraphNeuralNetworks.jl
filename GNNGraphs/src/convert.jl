@@ -190,6 +190,8 @@ function to_dense(coo::COO_T, T = nothing; dir = :out, num_nodes = nothing, weig
     # `dir` will be ignored since the input `coo` is always in source -> target format.
     # The output will always be a adjmat in :out format (e.g. A[i,j] denotes from i to j)
     s, t, val = coo
+    _check_index_eltype(eltype(s))
+    _check_index_eltype(eltype(t))
     n::Int = isnothing(num_nodes) ? max(maximum(s), maximum(t)) : num_nodes
     if T === nothing
         T = isnothing(val) ? eltype(s) : eltype(val)
@@ -247,6 +249,8 @@ end
 function to_sparse(coo::COO_T, T = nothing; dir = :out, num_nodes = nothing,
                    weighted = true)
     s, t, eweight = coo
+    _check_index_eltype(eltype(s))
+    _check_index_eltype(eltype(t))
     T = T === nothing ? (eweight === nothing ? eltype(s) : eltype(eweight)) : T
     T = _graph_scalar_eltype(T)
 

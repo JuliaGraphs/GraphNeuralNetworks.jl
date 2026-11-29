@@ -97,6 +97,8 @@ function add_edges(g::GNNHeteroGraph{<:COO_T},
                    edata = nothing,
                    num_nodes = Dict{Symbol,Int}())
     edge_t, (snew, tnew, wnew) = data
+    _check_index_eltype(eltype(snew))
+    _check_index_eltype(eltype(tnew))
     @assert length(snew) == length(tnew)
     if length(snew) == 0
         return g
