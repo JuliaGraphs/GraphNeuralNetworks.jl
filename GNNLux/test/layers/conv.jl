@@ -43,6 +43,15 @@ end
     @testset "AGNNConv" begin
         l = AGNNConv(init_beta=1.0f0)
         test_lux_layer(rng, l, g, x, sizey=(in_dims, 10))
+
+        # bipartite input vs homogeneous layer on the graph with nodes A ∪ B
+        s, t = [1, 1, 2, 2], [1, 2, 2, 3]
+        hg = GNNHeteroGraph((:A, :to, :B) => (s, t), num_nodes = Dict(:A => 2, :B => 3))
+        xA, xB = randn(rng, Float32, in_dims, 2), randn(rng, Float32, in_dims, 3)
+        ps, st = LuxCore.setup(rng, l)
+        y, _ = l(hg, (xA, xB), ps, st)
+        ŷ, _ = AGNNConv(init_beta=1.0f0, add_self_loops=false)(GNNGraph(s, t .+ 2, num_nodes = 5), [xA xB], ps, st)
+        @test y ≈ ŷ[:, 3:5]
     end
 
     @testset "EdgeConv" begin
