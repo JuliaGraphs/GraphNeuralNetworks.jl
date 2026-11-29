@@ -1,7 +1,7 @@
 @testitem "layers/temporalconv" setup=[TestModuleLux] begin
     using .TestModuleLux
     using LuxCore, NNlib
-    using LuxTestUtils: test_gradients, AutoTracker, AutoForwardDiff, AutoEnzyme, AutoMooncake
+    using LuxTestUtils: test_gradients, AutoForwardDiff, AutoEnzyme
 
     rng = StableRNG(1234)
     n, m = 10, 40
@@ -11,7 +11,7 @@
     X = randn(rng, Float32, in_dims, timesteps, n)         # a whole sequence
     tg = TemporalSnapshotsGNNGraph([rand_graph(rng, n, m) for _ in 1:timesteps])
     tX = [randn(rng, Float32, in_dims, n) for _ in 1:timesteps]
-    skipb = [AutoForwardDiff(), AutoEnzyme(), AutoMooncake()]
+    skipb = [AutoForwardDiff(), AutoEnzyme()]
 
     sig = NNlib.sigmoid_fast
     tanhf = NNlib.tanh_fast
