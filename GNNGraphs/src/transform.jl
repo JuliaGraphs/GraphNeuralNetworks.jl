@@ -326,6 +326,8 @@ add_edges(g, data::Tuple{<:AbstractVector, <:AbstractVector}; kws...) = add_edge
 
 function add_edges(g::GNNGraph{<:COO_T}, data::COO_T; edata = nothing)
     snew, tnew, wnew = data
+    _check_index_eltype(eltype(snew))
+    _check_index_eltype(eltype(tnew))
     @assert length(snew) == length(tnew)
     @assert isnothing(wnew) || length(wnew) == length(snew)
     if length(snew) == 0

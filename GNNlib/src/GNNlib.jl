@@ -77,4 +77,3 @@ export global_pool,
 # include("layers/heteroconv.jl") # no functional part at the moment
 
 end #module
- 
