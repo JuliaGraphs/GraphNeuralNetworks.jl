@@ -23,7 +23,7 @@ using GraphNeuralNetworks
 using Test
 using Statistics, Random
 using Flux
-using Functors: fmapstructure_with_path
+using Functors: fmap, fmapstructure_with_path
 using Graphs
 using ChainRulesTestUtils, FiniteDifferences
 using Zygote: Zygote
@@ -33,6 +33,13 @@ using SparseArrays
 const TEST_MOONCAKE = VERSION >= v"1.12"
 if TEST_MOONCAKE
     import Mooncake
+end
+
+# Enzyme runs only in the CI job on the latest Julia release, to keep the 1.10
+# job's run time down.
+const TEST_ENZYME = VERSION >= v"1.12"
+if TEST_ENZYME
+    import Enzyme # loads FluxEnzymeExt, which backs Flux.AutoEnzyme()
 end
 
 # from Base
@@ -49,7 +56,7 @@ export random_regular_graph, erdos_renyi
 
 # from this module
 export D_IN, D_OUT, GRAPH_TYPES, TEST_GRAPHS,
-       test_gradients, finitediff_withgradient, 
+       test_gradients, finitediff_withgradient,
        check_equal_leaves, gpu_backend, TEST_MOONCAKE
 
 
@@ -95,13 +102,23 @@ function test_gradients(
             test_grad_x = true,
             # Reference AD: finite differences for CPU tests, Zygote (on CPU) for GPU tests.
             reference = test_gpu ? Flux.AutoZygote() : :finitediff,
-            ad_backends = test_gpu ? [] : [Flux.AutoZygote(), Flux.AutoMooncake()],
+            ad_backends = test_gpu ? [] :
+                          [Flux.AutoZygote(), Flux.AutoMooncake(), Flux.AutoEnzyme()],
             loss = (f, g, xs...) -> mean(f(g, xs...)),
+            # false skips Enzyme on :dense graphs, where `propagate(copy_xj, g, +)`
+            # multiplies by the union-typed `adjacency_matrix(g; weighted = false)`
+            # and Enzyme throws an IllegalTypeAnalysisException.
+            enzyme_dense = true,
             )
 
     # Mooncake requires Julia >= 1.12 and errors on sparse graph internals.
     if !TEST_MOONCAKE || graph.graph isa AbstractSparseMatrix
         ad_backends = filter(b -> !(b isa Flux.AutoMooncake), ad_backends)
+    end
+
+    # Other layers Enzyme cannot handle opt out per call site via `ad_backends`.
+    if !TEST_ENZYME || (!enzyme_dense && get_graph_type(graph) == :dense)
+        ad_backends = filter(b -> !(b isa Flux.AutoEnzyme), ad_backends)
     end
 
     ## Let's make sure first that the forward pass works.
@@ -149,7 +166,10 @@ function test_gradients(
             f64 = f |> Flux.f64
             ps, re = Flux.destructure(f64)
             y_fd, g_fd = finitediff_withgradient(ps -> loss(re(ps), graph, xs...), ps)
-            y_fd, (re(g_fd[1]),)
+            # Rebuild from a zeroed model, so non-trainable arrays (e.g. BatchNorm's
+            # running stats) compare as zero gradients instead of as model values.
+            _, re0 = Flux.destructure(fmap(x -> x isa AbstractArray ? zero(x) : x, f64))
+            y_fd, (re0(g_fd[1]),)
         else
             Flux.withgradient(f -> loss(f, graph, xs...), reference, f)
         end
