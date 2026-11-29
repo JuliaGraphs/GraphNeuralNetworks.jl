@@ -27,3 +27,4 @@ GNNlib = {path = "../../GNNlib"}
 DocumenterInterLinks = "1.1.0"
 MLDatasets = "0.7"
 OneHotArrays = "0.2.11"
+TSne = "1.4"

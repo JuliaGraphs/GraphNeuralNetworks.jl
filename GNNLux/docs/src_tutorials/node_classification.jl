@@ -22,7 +22,7 @@ rng = Random.seed!(17); # for reproducibility
 # We want to visualize our results using t-distributed stochastic neighbor embedding (tsne) to project our output onto a 2D plane.
 
 function visualize_tsne(out, targets)
-    z = tsne(out, 2)
+    z = tsne(out, 2; method = :barneshut)
     scatter(z[:, 1], z[:, 2], color = Int.(targets[1:size(z, 1)]), leg = false)
 end;
 

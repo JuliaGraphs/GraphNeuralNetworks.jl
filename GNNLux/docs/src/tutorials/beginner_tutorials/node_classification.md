@@ -28,7 +28,7 @@ We want to visualize our results using t-distributed stochastic neighbor embeddi
 
 ````julia
 function visualize_tsne(out, targets)
-    z = tsne(out, 2)
+    z = tsne(out, 2; method = :barneshut)
     scatter(z[:, 1], z[:, 2], color = Int.(targets[1:size(z, 1)]), leg = false)
 end;
 ````
