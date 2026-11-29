@@ -193,6 +193,17 @@ end
         @test st′.nn.layer_2.running_mean != st.nn.layer_2.running_mean
         y′, st″ = l(g2, x, e, ps, st′)
         @test typeof(st″) == typeof(st)
+
+        # bipartite (xj, xi) input matches the homogeneous layer on the graph with nodes [A; B]
+        l = NNConv(n_in => n_out, Dense(n_in_edge => n_out * n_in), tanh)
+        ps, st = LuxCore.setup(rng, l)
+        s, t = [1, 1, 2], [1, 2, 3]
+        gb = GNNHeteroGraph((:A, :to, :B) => (s, t); num_nodes = Dict(:A => 2, :B => 3))
+        xA, xB = randn(rng, Float32, n_in, 2), randn(rng, Float32, n_in, 3)
+        eb = randn(rng, Float32, n_in_edge, 3)
+        yb, _ = l(gb, (xA, xB), eb, ps, st)
+        yu, _ = l(GNNGraph(s, 2 .+ t, num_nodes = 5), hcat(xA, xB), eb, ps, st)
+        @test yb ≈ yu[:, 3:end]
     end
 
     @testset "GMMConv" begin
