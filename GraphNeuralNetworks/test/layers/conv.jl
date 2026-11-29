@@ -172,6 +172,19 @@ end
 end
 
 
+@testitem "GATConv show" setup=[TestModule] begin
+    using .TestModule
+
+    @test sprint(show, GATConv(6 => 8)) ==
+          "GATConv(6 => 8, negative_slope=0.2)"
+    @test sprint(show, GATConv(6 => 8; heads = 2)) ==
+          "GATConv(6 => 8, heads=2, negative_slope=0.2)"
+    @test sprint(show, GATConv(6 => 8; concat = false)) ==
+          "GATConv(6 => 8, concat=false, negative_slope=0.2)"
+    @test sprint(show, GATConv(6 => 8; heads = 2, concat = false)) ==
+          "GATConv(6 => 8, heads=2, concat=false, negative_slope=0.2)"
+end
+
 @testitem "GATConv" setup=[TolSnippet, TestModule] begin
     using .TestModule
     for heads in (1, 2), concat in (true, false)
@@ -217,6 +230,19 @@ end
             test_gradients(l, g, g.x, rtol = RTOL_LOW, test_gpu = true)
         end
     end
+end
+
+@testitem "GATv2Conv show" setup=[TestModule] begin
+    using .TestModule
+
+    @test sprint(show, GATv2Conv(6 => 8)) ==
+          "GATv2Conv(6 => 8, negative_slope=0.2)"
+    @test sprint(show, GATv2Conv(6 => 8; heads = 2)) ==
+          "GATv2Conv(6 => 8, heads=2, negative_slope=0.2)"
+    @test sprint(show, GATv2Conv(6 => 8; concat = false)) ==
+          "GATv2Conv(6 => 8, concat=false, negative_slope=0.2)"
+    @test sprint(show, GATv2Conv(6 => 8; heads = 2, concat = false)) ==
+          "GATv2Conv(6 => 8, heads=2, concat=false, negative_slope=0.2)"
 end
 
 @testitem "GATv2Conv" setup=[TolSnippet, TestModule] begin
