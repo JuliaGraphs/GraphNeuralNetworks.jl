@@ -1287,7 +1287,8 @@ function Base.show(io::IO, l::GatedGraphConv)
 end
 
 @doc raw"""
-    GINConv(f, [ϵ]; aggr=+, train_eps=false)
+    GINConv(f, ϵ = 0; aggr = +, train_eps = false)
+    GINConv(f; ϵ = 0, aggr = +, train_eps = false)
 
 Graph Isomorphism convolutional layer from paper [How Powerful are Graph Neural Networks?](https://arxiv.org/pdf/1810.00826.pdf).
 
@@ -1300,8 +1301,8 @@ where ``f_\Theta`` typically denotes a learnable function, e.g. a linear layer o
 # Arguments
 
 - `f`: A (possibly learnable) function acting on node features. 
-- `ϵ`: Initial value of the weighting factor ``\epsilon``. Default `0.0f0`.
-- `train_eps`: If `true`, ``\epsilon`` is trainable. Default `false`.
+- `ϵ`: Weighting factor ``\epsilon``, or its initial value if `train_eps = true`. Default `0`.
+- `train_eps`: If `true`, ``\epsilon`` is a trainable parameter. Default `false`.
 - `aggr`: Neighborhood aggregation function. Default `+`.
 
 # Examples:
@@ -1335,13 +1336,12 @@ y, st = l(g, x, ps, st)       # size:  out_channel × num_nodes
 """
 @concrete struct GINConv <: GNNContainerLayer{(:nn,)}
     nn <: AbstractLuxLayer
-    ϵ
+    ϵ <: Real
     aggr
     train_eps::Bool
 end
 
-GINConv(nn, ϵ::Real; aggr = +, train_eps::Bool = false) =
-    GINConv(nn, train_eps ? Float32[ϵ] : ϵ, aggr, train_eps)
+GINConv(nn, ϵ::Real; aggr = +, train_eps::Bool = false) = GINConv(nn, ϵ, aggr, train_eps)
 
 GINConv(nn, ϵ::Real, aggr) = GINConv(nn, ϵ; aggr)
 
@@ -1350,7 +1350,7 @@ GINConv(nn; ϵ::Real = 0.0f0, aggr = +, train_eps::Bool = false) =
 
 function LuxCore.initialparameters(rng::AbstractRNG, l::GINConv)
     nn = LuxCore.initialparameters(rng, l.nn)
-    return l.train_eps ? (; nn, ϵ = l.ϵ) : (; nn)
+    return l.train_eps ? (; nn, ϵ = Float32[l.ϵ]) : (; nn)
 end
 
 LuxCore.parameterlength(l::GINConv) = parameterlength(l.nn) + l.train_eps

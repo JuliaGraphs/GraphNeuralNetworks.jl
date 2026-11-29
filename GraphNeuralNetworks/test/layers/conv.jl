@@ -285,18 +285,18 @@ end
     end
     @test keys(Flux.trainable(l)) == (:nn,)
 
-    l = GINConv(Dense(D_IN, D_OUT); ϵ = 0.5, train_eps = true, aggr = mean)
+    l = GINConv(nn; ϵ = 0.5, train_eps = true, aggr = mean)
     @test keys(Flux.trainable(l)) == (:nn, :ϵ)
     @test l.ϵ == Float32[0.5]
-    for g in TEST_GRAPHS
-        @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
-    end
     g = first(TEST_GRAPHS)
-    grad = Flux.gradient(l -> mean(l(g, g.x)), l)[1]
-    @test grad.ϵ isa AbstractVector
-    @test length(grad.ϵ) == 1
+    test_gradients(l, g, g.x, rtol = RTOL_HIGH)
 
     @test GINConv(nn, 0.5).ϵ == 0.5
+
+    x = g.x
+    y = 1.5f0 .* x .+ x * adjacency_matrix(g, Float32)
+    @test GINConv(identity, 0.5)(g, x) ≈ y
+    @test GINConv(identity; ϵ = 0.5, train_eps = true)(g, x) ≈ y
 end
 
 @testitem "GINConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin

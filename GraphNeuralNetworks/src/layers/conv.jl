@@ -590,7 +590,8 @@ function Base.show(io::IO, l::EdgeConv)
 end
 
 @doc raw"""
-    GINConv(f, [ϵ]; aggr=+, train_eps=false)
+    GINConv(f, ϵ = 0; aggr = +, train_eps = false)
+    GINConv(f; ϵ = 0, aggr = +, train_eps = false)
 
 Graph Isomorphism convolutional layer from paper [How Powerful are Graph Neural Networks?](https://arxiv.org/pdf/1810.00826.pdf).
 
@@ -603,8 +604,8 @@ where ``f_\Theta`` typically denotes a learnable function, e.g. a linear layer o
 # Arguments
 
 - `f`: A (possibly learnable) function acting on node features.
-- `ϵ`: Initial value of the weighting factor ``\epsilon``. Default `0.0f0`.
-- `train_eps`: If `true`, ``\epsilon`` is trainable. Default `false`.
+- `ϵ`: Weighting factor ``\epsilon``, or its initial value if `train_eps = true`. Default `0`.
+- `train_eps`: If `true`, ``\epsilon`` is a trainable parameter. Default `false`.
 - `aggr`: Neighborhood aggregation function. Default `+`.
 
 # Examples:
@@ -616,6 +617,7 @@ t = [2,3,1,1]
 in_channel = 3
 out_channel = 5
 g = GNNGraph(s, t)
+x = randn(Float32, in_channel, g.num_nodes)
 
 # create dense layer
 nn = Dense(in_channel, out_channel)
