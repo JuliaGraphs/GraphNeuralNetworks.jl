@@ -278,19 +278,31 @@ end
     using .TestModule
     nn = Dense(D_IN, D_OUT)
 
-    l = GINConv(nn, 0.01, aggr = mean)
+    l = GINConv(nn; ϵ = 0.01, aggr = mean)
     for g in TEST_GRAPHS
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
         test_gradients(l, g, g.x, rtol = RTOL_HIGH)
     end
+    @test keys(Flux.trainable(l)) == (:nn,)
 
-    @test !in(:eps, Flux.trainable(l))
+    l = GINConv(nn; ϵ = 0.5, train_eps = true, aggr = mean)
+    @test keys(Flux.trainable(l)) == (:nn, :ϵ)
+    @test l.ϵ == Float32[0.5]
+    g = first(TEST_GRAPHS)
+    test_gradients(l, g, g.x, rtol = RTOL_HIGH)
+
+    @test GINConv(nn, 0.5).ϵ == 0.5
+
+    x = g.x
+    y = 1.5f0 .* x .+ x * adjacency_matrix(g, Float32)
+    @test GINConv(identity, 0.5)(g, x) ≈ y
+    @test GINConv(identity; ϵ = 0.5, train_eps = true)(g, x) ≈ y
 end
 
 @testitem "GINConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
     using .TestModule
     nn = Dense(D_IN, D_OUT)
-    l = GINConv(nn, 0.01, aggr = mean)
+    l = GINConv(nn; train_eps = true, aggr = mean)
     for g in TEST_GRAPHS
         g.graph isa AbstractSparseMatrix && continue
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)

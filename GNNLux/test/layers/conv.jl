@@ -110,8 +110,23 @@ end
 
     @testset "GINConv" begin
         nn = Chain(Dense(in_dims => out_dims, tanh), Dense(out_dims => out_dims))
-        l = GINConv(nn, 0.5)
+        l = GINConv(nn; ϵ = 0.5)
         test_lux_layer(rng, l, g, x, sizey=(out_dims,g.num_nodes), container=true)
+        ps = LuxCore.initialparameters(rng, l)
+        @test !hasproperty(ps, :ϵ)
+
+        l = GINConv(nn; ϵ = 0.5, train_eps = true)
+        test_lux_layer(rng, l, g, x, sizey=(out_dims,g.num_nodes), container=true)
+        ps = LuxCore.initialparameters(rng, l)
+        @test ps.ϵ == Float32[0.5]
+
+        @test GINConv(nn, 0.5).ϵ == 0.5
+
+        y = 1.5f0 .* x .+ x * adjacency_matrix(g, Float32)
+        for l in (GINConv(NoOpLayer(), 0.5), GINConv(NoOpLayer(); ϵ = 0.5, train_eps = true))
+            ps, st = LuxCore.setup(rng, l)
+            @test first(l(g, x, ps, st)) ≈ y
+        end
     end
 
     @testset "MEGNetConv" begin
