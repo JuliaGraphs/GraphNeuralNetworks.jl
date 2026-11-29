@@ -1409,18 +1409,16 @@ end
 Graph mixture model convolution layer from the paper [Geometric deep learning on graphs and manifolds using mixture model CNNs](https://arxiv.org/abs/1611.08402)
 Performs the operation
 ```math
-\mathbf{x}_i' = \mathbf{x}_i + \frac{1}{|N(i)|} \sum_{j\in N(i)}\frac{1}{K}\sum_{k=1}^K \mathbf{w}_k(\mathbf{e}_{j\to i}) \odot \Theta_k \mathbf{x}_j
+\mathbf{x}_i' = \sigma\left(\frac{1}{|N(i)|} \sum_{j\in N(i)}\frac{1}{K}\sum_{k=1}^K w_k(\mathbf{e}_{j\to i}) \, \Theta_k \mathbf{x}_j + \mathbf{b}\right)
 ```
-where ``w^a_{k}(e^a)`` for feature `a` and kernel `k` is given by
+where the weight ``w_k`` of kernel `k` is given by
 ```math
-w^a_{k}(e^a) = \exp(-\frac{1}{2}(e^a - \mu^a_k)^T (\Sigma^{-1})^a_k(e^a - \mu^a_k))
+w_k(\mathbf{e}) = \exp\left(-\frac{1}{2}(\mathbf{e} - \boldsymbol{\mu}_k)^T \Sigma_k^{-1}(\mathbf{e} - \boldsymbol{\mu}_k)\right)
 ```
-``\Theta_k, \mu^a_k, (\Sigma^{-1})^a_k`` are learnable parameters.
+with diagonal ``\Sigma_k^{-1}``. ``\Theta_k, \boldsymbol{\mu}_k, \Sigma_k^{-1}`` are learnable parameters.
 
-The input to the layer is a node feature array `x` of size `(num_features, num_nodes)` and
-edge pseudo-coordinate array `e` of size `(num_features, num_edges)`
-The residual ``\mathbf{x}_i`` is added only if `residual=true` and the output size is the same 
-as the input size.
+The residual ``\mathbf{x}_i`` is added to the output only if `residual=true` and the output size
+is the same as the input size.
 
 # Arguments 
 
@@ -1433,6 +1431,17 @@ as the input size.
 - `init_weight`: Weights' initializer. Default `glorot_uniform`.
 - `init_bias`: Bias initializer. Default `zeros32`.
 - `use_bias`: Add learnable bias. Default `true`.
+
+# Forward
+
+    (::GMMConv)(g, x, [e], ps, st)
+
+Takes as input a graph `g`, a node feature matrix `x` of size `(in, num_nodes)`, an edge
+pseudo-coordinate matrix `e` of size `(ein, num_edges)`, which defaults to the edge features
+stored in `g`, and the parameters and state of the layer. Returns a node feature matrix of
+size `(out, num_nodes)` and the state. For bipartite graphs, such as a relation of a
+heterogeneous graph, `x` can be a tuple `(xj, xi)` of source and target node features,
+and the output has one column per target node.
 
 # Examples
 
@@ -1506,7 +1515,9 @@ function LuxCore.parameterlength(l::GMMConv)
     return n
 end
 
-function (l::GMMConv)(g::GNNGraph, x, e, ps, st)
+(l::GMMConv)(g, x, ps, st) = l(g, x, edge_features(g), ps, st)
+
+function (l::GMMConv)(g::AbstractGNNGraph, x, e, ps, st)
     dense_x = StatefulLuxLayer{true}(l.dense_x, ps.dense_x, _getstate(st, :dense_x))
     m = (; ps.mu, ps.sigma_inv, dense_x, l.σ, l.ch, l.K, l.residual, bias = _getbias(ps))
     return GNNlib.gmm_conv(m, g, x, e), st
@@ -1515,7 +1526,7 @@ end
 function Base.show(io::IO, l::GMMConv)
     (nin, ein), out = l.ch
     print(io, "GMMConv((", nin, ",", ein, ")=>", out)
-    l.σ == identity || print(io, ", σ=", l.dense_s.σ)
+    l.σ == identity || print(io, ", σ=", l.σ)
     print(io, ", K=", l.K)
     print(io, ", residual=", l.residual)
     l.use_bias == true || print(io, ", use_bias=false")
