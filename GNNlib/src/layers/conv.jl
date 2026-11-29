@@ -114,28 +114,21 @@ function gat_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} =
     @assert !((e === nothing) && (l.dense_e !== nothing)) "Input edge features required for this layer"
     @assert !((e !== nothing) && (l.dense_e === nothing)) "Input edge features were not specified in the layer constructor"
 
-    xj, xi = expand_srcdst(g, x)
-
     if l.add_self_loops
         @assert e===nothing "Using edge features and setting add_self_loops=true at the same time is not yet supported."
         g = add_self_loops(g)
     end
 
-    _, n_stackj = size(xj)
-    _, n_stacki = size(xi)
     _, chout = l.channel
     heads = l.heads
 
-    Wxj = l.dense_x(xj)
-    Wxj = reshape(Wxj, chout, heads, n_stackj)
-    Wxi = l.dense_x(xi)
-    Wxi = reshape(Wxi, chout, heads, n_stacki)
+    Wxj, Wxi = map_srcdst(y -> reshape(l.dense_x(y), chout, heads, :), g, x)
 
     # a hand-written message passing
     message = Fix1(gat_message, l)
     m = apply_edges(message, g, Wxi, Wxj, e)
     if isempty(m.logα)
-        # no edges: Zygote computes a wrong-sized gradient for `α .* m.Wxj` on empty arrays
+        # Zygote's broadcast pullback mis-sizes gradients of empty arrays (FluxML/Zygote.jl#1530)
         x = zero(Wxi)
     else
         α = softmax_edge_neighbors(g, m.logα)
@@ -146,11 +139,8 @@ function gat_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} =
 
     if !l.concat
         x = mean(x, dims = 2)
-        width = size(x, 1)
-    else
-        width = size(x, 1) * size(x, 2)
     end
-    x = reshape(x, width, size(x, 3))  # return a matrix
+    x = reshape(x, size(x, 1) * size(x, 2), :)  # return a matrix
     x = l.σ.(x .+ l.bias)
 
     return x
@@ -195,7 +185,7 @@ function gatv2_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix}
     message = Fix1(gatv2_message, l)
     m = apply_edges(message, g, Wxi, Wxj, e)
     if isempty(m.logα)
-        # no edges: Zygote computes a wrong-sized gradient for `α .* m.Wxj` on empty arrays
+        # Zygote's broadcast pullback mis-sizes gradients of empty arrays (FluxML/Zygote.jl#1530)
         x = zero(Wxi)
     else
         α = softmax_edge_neighbors(g, m.logα)
@@ -206,11 +196,8 @@ function gatv2_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix}
 
     if !l.concat
         x = mean(x, dims = 2)
-        width = size(x, 1)
-    else
-        width = size(x, 1) * size(x, 2)
     end
-    x = reshape(x, width, size(x, 3))
+    x = reshape(x, size(x, 1) * size(x, 2), :)
     x = l.σ.(x .+ l.bias)
     return x
 end

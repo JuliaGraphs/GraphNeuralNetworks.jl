@@ -157,10 +157,10 @@
                             (:A, :to, :C) => (Int[], Int[]));
                            num_nodes = Dict(:A => 3, :B => 5, :C => 0))
         x = (A = rand(Float32, 4, 3), B = rand(Float32, 4, 5), C = rand(Float32, 4, 0))
-        layers = HeteroGraphConv([et => L(4 => 2; heads = 2, dropout = 0) for et in g.etypes])
+        layers = HeteroGraphConv([et => L(4 => 2; heads = 2) for et in g.etypes])
         y = layers(g, x)
         @test size(y.A) == (4, 3) && size(y.B) == (4, 5) && size(y.C) == (4, 0)
-        @test y.A == zeros(Float32, 4, 3)
+        @test y.A == zeros(Float32, 4, 3) # only edgeless relations point to A
 
         f(x) = sum(sum, layers(g, x))
         dx = gradient(f, x)[1]

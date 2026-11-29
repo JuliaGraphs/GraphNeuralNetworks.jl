@@ -190,6 +190,13 @@ end
         test_gradients(l, g, g.x, g.e, rtol = RTOL_LOW)
     end
 
+    @testset "no edges" begin
+        g = GNNGraph(Int[], Int[]; num_nodes = 3, ndata = rand(Float32, D_IN, 3))
+        l = GATConv(D_IN => D_OUT; heads = 2, add_self_loops = false)
+        @test l(g, g.x) == zeros(Float32, 2 * D_OUT, 3)
+        test_gradients(l, g, g.x, rtol = RTOL_LOW)
+    end
+
     @testset "num params" begin
         l = GATConv(2 => 3, add_self_loops = false)
         @test length(Flux.trainables(l)) == 3
@@ -228,6 +235,13 @@ end
         g = GNNGraph(TEST_GRAPHS[1], edata = rand(Float32, ein, TEST_GRAPHS[1].num_edges))
         @test size(l(g, g.x, g.e)) == (D_OUT, g.num_nodes)
         test_gradients(l, g, g.x, g.e, rtol = RTOL_LOW, atol=ATOL_LOW)
+    end
+
+    @testset "no edges" begin
+        g = GNNGraph(Int[], Int[]; num_nodes = 3, ndata = rand(Float32, D_IN, 3))
+        l = GATv2Conv(D_IN => D_OUT; heads = 2, add_self_loops = false)
+        @test l(g, g.x) == zeros(Float32, 2 * D_OUT, 3)
+        test_gradients(l, g, g.x, rtol = RTOL_LOW, atol = ATOL_LOW)
     end
 
     @testset "num params" begin

@@ -138,6 +138,12 @@ expand_srcdst(g::AbstractGNNGraph, x) = throw(ArgumentError("Invalid input type,
 expand_srcdst(g::AbstractGNNGraph, x::AbstractMatrix) = (x, x)
 expand_srcdst(g::AbstractGNNGraph, x::Tuple{<:AbstractMatrix, <:AbstractMatrix}) = x
 
+# Like `map(f, expand_srcdst(g, x))`, but applies `f` only once to shared features.
+# Dispatches instead of branching on `xj === xi`: Zygote < 0.7.17 mixes up
+# the cotangents of such a branch (FluxML/Zygote.jl#1747).
+map_srcdst(f, g::AbstractGNNGraph, x) = map(f, expand_srcdst(g, x))
+map_srcdst(f, g::AbstractGNNGraph, x::AbstractMatrix) = (y = f(x); (y, y))
+
 # Replacement for Base.Fix1 to allow for multiple arguments
 struct Fix1{F,X}
     f::F
