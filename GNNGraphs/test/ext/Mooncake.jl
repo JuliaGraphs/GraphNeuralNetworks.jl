@@ -16,7 +16,7 @@
 
         rng = MersenneTwister(17)
 
-        # Gradients through `add_self_loops` (zero-derivative rule).
+        # Gradients through `add_self_loops` (zero-derivative rule on its edge index).
         for graph_type in GRAPH_TYPES
             g = rand_graph(rng, 6, 10; graph_type)
             x = randn(rng, Float32, 3, g.num_nodes)
@@ -42,6 +42,14 @@
         gw = mooncake_gradient(loss_w, copy(A))
         @test gw≈2 .* A rtol=1e-4
         @test gw≈gradient(loss_w, A)[1] rtol=1e-4
+
+        # Edge weights stay on the AD path through `add_self_loops`.
+        s, t, w = [1, 2, 3, 4], [2, 3, 4, 1], Float32[0.5, 1.5, 2.0, 3.0]
+        loss_sl(w) = sum(abs2, get_edge_weight(add_self_loops(GNNGraph((s, t, w)))))
+        @test mooncake_gradient(loss_sl, w)≈2 .* w rtol=1e-4
+
+        loss_dl(A) = sum(abs2, add_self_loops(GNNGraph(A, graph_type = :dense)).graph)
+        @test mooncake_gradient(loss_dl, copy(A))≈2 .* (A + I) rtol=1e-4
     end
 end
 
@@ -75,5 +83,12 @@ end
         A = Float32[0 1 0 2; 1 0 3 0; 0 3 0 1; 2 0 1 0]
         loss_w(A) = sum(abs2, get_edge_weight(GNNGraph(A, graph_type = :dense)))
         @test Array(mooncake_gradient(loss_w, dev(A)))≈2 .* A rtol=1e-4
+
+        s, t, w = dev([1, 2, 3, 4]), dev([2, 3, 4, 1]), Float32[0.5, 1.5, 2.0, 3.0]
+        loss_sl(w) = sum(abs2, get_edge_weight(add_self_loops(GNNGraph((s, t, w)))))
+        @test Array(mooncake_gradient(loss_sl, dev(w)))≈2 .* w rtol=1e-4
+
+        loss_dl(A) = sum(abs2, add_self_loops(GNNGraph(A, graph_type = :dense)).graph)
+        @test Array(mooncake_gradient(loss_dl, dev(A)))≈2 .* (A + I) rtol=1e-4
     end
 end
