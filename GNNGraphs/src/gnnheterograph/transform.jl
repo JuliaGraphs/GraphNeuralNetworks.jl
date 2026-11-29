@@ -75,6 +75,9 @@ function add_self_loops(g::GNNHeteroGraph)
     return g
 end
 
+# TODO needs an rrule: edge weight gradients are dropped
+CRC.@non_differentiable add_self_loops(::GNNHeteroGraph, ::Any...)
+
 """
     add_edges(g::GNNHeteroGraph, edge_t, s, t; [edata, num_nodes])
     add_edges(g::GNNHeteroGraph, edge_t => (s, t); [edata, num_nodes])

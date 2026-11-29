@@ -20,6 +20,27 @@
     end
 end
 
+@testitem "add self-loops gradient" setup=[GraphsTestModule] begin
+    using .GraphsTestModule
+
+    s, t = [1, 2, 3, 4], [2, 3, 4, 1]
+    w = [0.5, 1.5, 2.0, 3.0]
+    c = collect(1.0:8.0)
+    loss_coo(w) = sum(c .* get_edge_weight(add_self_loops(GNNGraph((s, t, w)))) .^ 2)
+    @test gradient(loss_coo, w)[1] ≈ 2 .* c[1:4] .* w
+
+    A = [0 0.5 0 0
+         0 0 1.5 0
+         0 0 0 2.0
+         3.0 0 0 0]
+    loss_adj(A) = sum(abs2, add_self_loops(GNNGraph(A; graph_type = :dense)).graph)
+    @test gradient(loss_adj, A)[1] ≈ 2 .* (A + I)
+
+    x = rand(2, 4)
+    loss_x(x) = sum(abs2, add_self_loops(GNNGraph((s, t, w); ndata = x)).ndata.x)
+    @test gradient(loss_x, x)[1] ≈ 2 .* x
+end
+
 @testitem "batch" setup=[GraphsTestModule] begin
     using .GraphsTestModule
     for GRAPH_T in GRAPH_TYPES 

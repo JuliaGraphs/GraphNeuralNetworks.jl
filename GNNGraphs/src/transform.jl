@@ -10,15 +10,13 @@ Nodes with already existing self-loops will obtain a second self-loop.
 If the graphs has edge weights, the new edges will have weight 1.
 """
 function add_self_loops(g::GNNGraph{<:COO_T})
-    s, t = edge_index(g)
     @assert isempty(g.edata)
-    ew = get_edge_weight(g)
+    s, t = edge_index(g)
     n = g.num_nodes
-    nodes = convert(typeof(s), [1:n;])
-    s = [s; nodes]
-    t = [t; nodes]
+    s, t = _add_self_loops_index(s, t, n)
+    ew = get_edge_weight(g)
     if ew !== nothing
-        ew = [ew; fill!(similar(ew, n), 1)]
+        ew = [ew; ones_like(ew, n)]
     end
 
     return GNNGraph((s, t, ew),
@@ -27,11 +25,18 @@ function add_self_loops(g::GNNGraph{<:COO_T})
              g.ndata, g.edata, g.gdata)
 end
 
+function _add_self_loops_index(s, t, n)
+    nodes = convert(typeof(s), [1:n;])
+    return [s; nodes], [t; nodes]
+end
+
+_add_identity(A) = A + I
+
 function add_self_loops(g::GNNGraph{<:ADJMAT_T})
     A = g.graph
     @assert isempty(g.edata)
     num_edges = g.num_edges + g.num_nodes
-    A = A + I
+    A = _add_identity(A)
     return GNNGraph(A,
              g.num_nodes, num_edges, g.num_graphs,
              g.graph_indicator,
@@ -1046,7 +1051,7 @@ dense_zeros_like(x, sz = size(x)) = dense_zeros_like(x, eltype(x), sz)
 ci2t(ci::AbstractVector{<:CartesianIndex}, dims) = ntuple(i -> map(x -> x[i], ci), dims)
 
 CRC.@non_differentiable negative_sample(x...)
-CRC.@non_differentiable add_self_loops(x...)     # TODO this is wrong, since g carries feature arrays, needs rrule
+CRC.@non_differentiable _add_self_loops_index(x...)
 CRC.@non_differentiable remove_self_loops(x...)  # TODO this is wrong, since g carries feature arrays, needs rrule
 CRC.@non_differentiable dense_zeros_like(x...)
 

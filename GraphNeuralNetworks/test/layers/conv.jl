@@ -65,6 +65,27 @@ end
     end
 end
 
+@testitem "gradient wrt graph edge weights with self loops" setup=[TestModule] begin
+    using .TestModule
+    s = [2, 3, 1, 3, 1, 2]
+    t = [1, 1, 2, 2, 3, 3]
+    g = GNNGraph((s, t))
+    x = rand(2, 3)
+    w = 0.5 .+ rand(6)
+    models = [GNNChain(GCNConv(2 => 3, tanh; use_edge_weight = true),
+                       GCNConv(3 => 2; use_edge_weight = true)),
+              SGConv(2 => 2, 2; use_edge_weight = true),
+              TAGConv(2 => 2, 2; use_edge_weight = true)]
+    for m in Flux.f64.(models)
+        loss(w) = sum(abs2, m(set_edge_weight(g, w), x))
+        _, gfd = finitediff_withgradient(loss, w)
+        @test gradient(loss, w)[1]≈gfd[1] rtol=1e-6
+        if TEST_MOONCAKE
+            @test Flux.withgradient(loss, Flux.AutoMooncake(), w).grad[1]≈gfd[1] rtol=1e-6
+        end
+    end
+end
+
 
 @testitem "GCNConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
     using .TestModule
