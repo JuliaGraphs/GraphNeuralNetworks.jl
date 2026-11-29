@@ -1,17 +1,22 @@
 
+# Not `g.graph[1:2]`: slicing a heterogeneous tuple is type-unstable on Julia 1.10,
+# which breaks Enzyme when the edge weights are active.
 """
     edge_index(g::GNNGraph)
 
-Return a tuple containing two vectors, respectively storing 
+Return a tuple containing two vectors, respectively storing
 the source and target nodes for each edges in `g`.
 
 ```julia
 s, t = edge_index(g)
 ```
 """
-edge_index(g::GNNGraph{<:COO_T}) = g.graph[1:2]
+edge_index(g::GNNGraph{<:COO_T}) = (g.graph[1], g.graph[2])
 
-edge_index(g::GNNGraph{<:ADJMAT_T}) = to_coo(g.graph, num_nodes = g.num_nodes)[1][1:2]
+function edge_index(g::GNNGraph{<:ADJMAT_T})
+    s, t, _ = to_coo(g.graph, num_nodes = g.num_nodes)[1]
+    return s, t
+end
 
 get_edge_weight(g::GNNGraph{<:COO_T}) = g.graph[3]
 
