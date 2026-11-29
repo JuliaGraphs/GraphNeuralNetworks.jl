@@ -18,7 +18,7 @@ The table below lists all graph convolutional layers implemented in the *GraphNe
 
 | Layer                       |Sparse Ops|Edge Weight|Edge Features| Heterograph  | TemporalSnapshotsGNNGraphs |
 | :--------                   |  :---:   |:---:      |:---:        |  :---:       | :---:                      |
-| [`AGNNConv`](@ref)          |          |           |     ✓       |       ✓      |                    |                          
+| [`AGNNConv`](@ref)          |          |           |             |       ✓      |                    |                          
 | [`CGConv`](@ref)            |          |           |     ✓       |       ✓      |             ✓             | 
 | [`ChebConv`](@ref)          |          |           |             |              |                ✓           |
 | [`EGNNConv`](@ref)          |          |           |     ✓       |              |                           |
