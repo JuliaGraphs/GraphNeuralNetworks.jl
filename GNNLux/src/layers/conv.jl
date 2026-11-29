@@ -369,6 +369,18 @@ and ``\beta`` a trainable parameter if `trainable=true`.
 - `init_beta`: The initial value of ``\beta``. Default 1.0f0.
 - `trainable`: If true, ``\beta`` is trainable. Default `true`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
+                    No self loops are added to a relation of a heterogeneous graph whose source
+                    and target node types differ.
+
+# Forward
+
+    (::AGNNConv)(g, x, ps, st) -> (AbstractMatrix, st)
+
+Takes as input a graph `g` and a node feature matrix `x` of size `[in, num_nodes]`, or a tuple
+`(xj, xi)` of source and target node features, e.g. for a single relation of a heterogeneous graph.
+In the latter case ``\mathbf{x}_j`` is taken from `xj` and ``\mathbf{x}_i`` from `xi` in the
+formulas above, so `xj` and `xi` must have the same number of features.
+Returns a matrix of size `[in, num_target_nodes]`.
 
 # Examples:
 
@@ -382,6 +394,7 @@ rng = Random.default_rng()
 s = [1,1,2,3]
 t = [2,3,1,1]
 g = GNNGraph(s, t)
+x = randn(rng, Float32, 3, g.num_nodes)
 
 # create layer
 l = AGNNConv(init_beta=2.0f0)
