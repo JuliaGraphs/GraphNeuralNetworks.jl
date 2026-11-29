@@ -70,8 +70,16 @@ end
 ```
 
 ## Versions and Tagging
-Each PR should update the version number in the Project.toml file of each involved package if needed by semnatic versioning. For instance, when adding new features GNNGraphs could move from "1.17.5" to "1.18.0-DEV". The "DEV" will be removed when the package is tagged and released. Pay also attention to updating
+Each PR should update the version number in the Project.toml file of each involved package if needed by semantic versioning. For instance, when adding new features GNNGraphs could move from "1.17.5" to "1.18.0-DEV". The "DEV" will be removed when the package is tagged and released. Pay also attention to updating
 the compat bounds, e.g. GraphNeuralNetworks might require a newer version of GNNGraphs.
+
+Each package is released separately. A release commit removes the "DEV" suffix from the package's version and dates its section in `CHANGELOG.md`. Then comment on that commit with
+```
+@JuliaRegistrator register subdir=GNNGraphs
+
+Release notes: see the CHANGELOG
+```
+(replacing `GNNGraphs` with the package being released). Once the registration is merged, [TagBot](https://github.com/JuliaRegistries/TagBot) tags the commit as `GNNGraphs-vX.Y.Z` and creates a GitHub release. Its notes list only the pull requests that changed files in the package's folder, so issues and pull requests don't need package labels.
 
 ## Generate Documentation Locally
 Each package has its own documentation folder, e.g. `GNNGraphs/docs`. To generate the docs locally, run the following command from the root of the repository:

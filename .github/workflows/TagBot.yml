@@ -26,7 +26,7 @@ jobs:
           - GraphNeuralNetworks
           - GNNLux
     steps:
-      - uses: JuliaRegistries/TagBot@87cc4cc2b4639f6c743f5772f376a32914060732 # v1.25.15
+      - uses: JuliaRegistries/TagBot@a761b867f05e7e410011ab16b244f2fffec16c85 # v1.26.1
         with:
           subdir: ${{ matrix.subdir }}
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -36,4 +36,6 @@ jobs:
           # See: https://github.com/JuliaRegistries/TagBot#commits-that-modify-workflow-files
           ssh: ${{ secrets.DOCUMENTER_KEY }}
           # ssh: ${{ secrets.NAME_OF_MY_SSH_PRIVATE_KEY_SECRET }}
-          # changelog_format: github  # 'custom' (default), 'github', or 'conventional'
+          # Keep the default `custom` changelog format: with `subdir` it lists only
+          # the PRs that changed files in that package's folder. The `github`
+          # format can't filter by path and would list every PR in the repo.
