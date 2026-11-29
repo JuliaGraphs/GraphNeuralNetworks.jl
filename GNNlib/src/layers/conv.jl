@@ -388,12 +388,12 @@ end
 
 ####################### GMMConv ######################################
 
-function gmm_conv(l, g::AbstractGNNGraph, x, e)
+function gmm_conv(l, g::AbstractGNNGraph, x, e::AbstractMatrix)
     (nin, ein), out = l.ch #Notational Simplicity
 
-    num_edges = g.num_edges isa Integer ? g.num_edges : only(values(g.num_edges))
-    @assert size(e, 2) == num_edges "Expected $num_edges edges but got $(size(e, 2))"
-    @assert size(e, 1) == ein "Edge feature dimension mismatch: expected $ein, got $(size(e, 1))"
+    check_num_nodes(g, x)
+    check_num_edges(g, e)
+    @assert ein == size(e, 1) "Pseudo-coordinate dimension $(size(e, 1)) is not equal to ein = $ein"
 
     xj, xi = expand_srcdst(g, x)
 
@@ -403,12 +403,12 @@ function gmm_conv(l, g::AbstractGNNGraph, x, e)
 
     w = @. -((w - mu)^2) / 2
     w = w .* reshape(l.sigma_inv .^ 2, (ein, l.K, 1))
-    w = exp.(sum(w, dims = 1)) # (1, K, num_edge)
+    w = exp.(sum(w, dims = 1)) # (1, K, num_edge) 
 
     xj = reshape(l.dense_x(xj), (out, l.K, :)) # (out, K, num_nodes)
 
     m = propagate(e_mul_xj, g, mean, xj = xj, e = w)
-    m = dropdims(mean(m, dims = 2), dims = 2) # (out, num_nodes)
+    m = dropdims(mean(m, dims = 2), dims = 2) # (out, num_nodes)  
 
     m = l.σ.(m .+ l.bias)
 
@@ -425,6 +425,10 @@ function gmm_conv(l, g::AbstractGNNGraph, x, e)
     end
 
     return m
+end
+
+function gmm_conv(l, g::AbstractGNNGraph, x, ::Nothing)
+    throw(ArgumentError("GMMConv requires edge pseudo-coordinates `e`, but none were given and the graph has no edge features"))
 end
 
 ####################### SGCConv ######################################
