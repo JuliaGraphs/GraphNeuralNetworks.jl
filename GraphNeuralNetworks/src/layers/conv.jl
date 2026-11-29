@@ -333,8 +333,8 @@ function GATConv(ch::Pair{NTuple{2, Int}, Int}, σ = identity;
         @assert ein==0 "Using edge features and setting add_self_loops=true at the same time is not yet supported."
     end
 
-    dense_x = Dense(in, out * heads, bias = false)
-    dense_e = ein > 0 ? Dense(ein, out * heads, bias = false) : nothing
+    dense_x = Dense(in, out * heads; bias = false, init)
+    dense_e = ein > 0 ? Dense(ein, out * heads; bias = false, init) : nothing
     b = bias ? Flux.create_bias(dense_x.weight, true, concat ? out * heads : out) : false
     a = init(ein > 0 ? 3out : 2out, heads)
     negative_slope = convert(Float32, negative_slope)
@@ -1198,7 +1198,7 @@ function GMMConv(ch::Pair{NTuple{2, Int}, Int},
     mu = init(ein, K)
     sigma_inv = init(ein, K)
     b = bias ? Flux.create_bias(mu, true, out) : false
-    dense_x = Dense(nin, out * K, bias = false)
+    dense_x = Dense(nin, out * K; bias = false, init)
     GMMConv(mu, sigma_inv, b, σ, ch, K, dense_x, residual)
 end
 

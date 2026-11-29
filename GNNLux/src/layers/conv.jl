@@ -1487,7 +1487,7 @@ function GMMConv(ch::Pair{NTuple{2, Int}, Int},
                     init_weight = glorot_uniform, 
                     init_bias = zeros32, 
                     use_bias = true)
-    dense_x = Dense(ch[1][1] => ch[2] * K, use_bias = false)
+    dense_x = Dense(ch[1][1] => ch[2] * K; use_bias = false, init_weight)
     return GMMConv(σ, ch, K, residual, init_weight, init_bias, use_bias, dense_x)
 end
 
