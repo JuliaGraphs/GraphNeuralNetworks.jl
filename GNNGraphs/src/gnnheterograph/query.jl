@@ -93,27 +93,16 @@ end
 """
     edge_features(g::GNNHeteroGraph)
 
-Return the edge features for a heterogeneous graph with a single edge type.
-If the graph has multiple edge types, this will error.
-If no edge features are present, returns `nothing`.
+Return the edge features of `g`, which must have a single edge type
+(e.g. a subgraph returned by [`edge_type_subgraph`](@ref)) with at most one edge feature array.
+Return `nothing` if there are no edge features.
 """
 function edge_features(g::GNNHeteroGraph)
-    if isempty(g.edata)
-        return nothing
-    elseif length(g.edata) > 1
-        @error "Multiple edge types present, access edge features directly through `g.edata[edge_t]`"
-    else
-        edata = only(values(g.edata))
-        if edata isa AbstractArray
-            return isempty(edata) ? nothing : edata
-        else 
-            if isempty(edata)
-                return nothing
-            elseif length(edata) > 1
-                @error "Multiple edge feature arrays present, access directly through `g.edata[edge_t]`"
-            else
-                return first(values(edata))
-            end
-        end
-    end
+    length(g.etypes) == 1 ||
+        throw(ArgumentError("Multiple edge types, access edge features directly through `g.edata[edge_t]`"))
+    edata = get(g.edata, only(g.etypes), nothing)
+    (edata === nothing || isempty(edata)) && return nothing
+    length(edata) == 1 ||
+        throw(ArgumentError("Multiple edge feature arrays, access them directly through `g.edata[edge_t]`"))
+    return first(values(edata))
 end
