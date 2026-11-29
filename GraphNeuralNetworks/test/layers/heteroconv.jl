@@ -179,4 +179,43 @@
         y = HeteroGraphConv((:A, :to, :A) => AGNNConv())(hg_AA, (; A = x))
         @test y.A ≈ AGNNConv()(GNNGraph(s, t), x)
     end
+
+    @testset "GatedGraphConv" begin
+        function gated_ref(l, s, t, xj, xi; evolve_src)
+            pad(x) = vcat(x, zeros(Float32, l.dims - size(x, 1), size(x, 2)))
+            h, hj = pad(xi), pad(xj)
+            for k in 1:l.num_layers
+                src = evolve_src ? h : hj
+                m = zeros(Float32, l.dims, size(h, 2))
+                for (j, i) in zip(s, t)
+                    m[:, i] .+= l.weight[:, :, k] * src[:, j]
+                end
+                _, h = l.gru(m, h)
+            end
+            return h
+        end
+
+        eAB = ([1, 1, 2, 3], [1, 2, 2, 4])
+        eBA = ([1, 2, 4, 4], [1, 1, 3, 2])
+        eAA = ([1, 2, 3], [2, 3, 1])
+        g = GNNHeteroGraph(((:A, :to, :B) => eAB, (:B, :to, :A) => eBA, (:A, :to, :A) => eAA);
+                           num_nodes = Dict(:A => 3, :B => 4))
+        x = (A = rand(Float32, 3, 3), B = rand(Float32, 2, 4))
+        layers = HeteroGraphConv((:A, :to, :B) => GatedGraphConv(4, 3),
+                                 (:B, :to, :A) => GatedGraphConv(4, 3),
+                                 (:A, :to, :A) => GatedGraphConv(4, 3))
+        y = layers(g, x)
+        @test size(y.A) == (4, 3) && size(y.B) == (4, 4)
+
+        lAB, lBA, lAA = layers.layers
+        @test y.B ≈ gated_ref(lAB, eAB..., x.A, x.B; evolve_src = false)
+        @test y.A ≈ gated_ref(lBA, eBA..., x.B, x.A; evolve_src = false) +
+                    gated_ref(lAA, eAA..., x.A, x.A; evolve_src = true)
+
+        loss(x) = sum(layers(g, x).A) + sum(abs2, layers(g, x).B)
+        dx = gradient(loss, x)[1]
+        _, ndx = finitediff_withgradient(loss, x)
+        @test dx.A ≈ ndx[1].A rtol=1e-3
+        @test dx.B ≈ ndx[1].B rtol=1e-3
+    end
 end

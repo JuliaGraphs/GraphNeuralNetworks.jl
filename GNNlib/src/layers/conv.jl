@@ -215,17 +215,21 @@ end
 
 ####################### GatedGraphConv ######################################
 
-function gated_graph_conv(l, g::GNNGraph, x::AbstractMatrix)
-    check_num_nodes(g, x)
+function _gated_graph_pad(x, dims)
     m, n = size(x)
-    @assert m <= l.dims "number of input features must be less or equal to output features."
-    if m < l.dims
-        xpad = zeros_like(x, (l.dims - m, n))
-        x = vcat(x, xpad)
-    end
-    h = x
+    @assert m <= dims "number of input features must be less or equal to output features."
+    return m < dims ? vcat(x, zeros_like(x, (dims - m, n))) : x
+end
+
+function gated_graph_conv(l, g::AbstractGNNGraph, x)
+    check_num_nodes(g, x)
+    xj, xi = expand_srcdst(g, x)
+    h = _gated_graph_pad(xi, l.dims)
+    # Distinct source features (e.g. another node type) have no hidden state in the recursion.
+    fixed_src = xj !== xi
+    hj = fixed_src ? _gated_graph_pad(xj, l.dims) : h
     for i in 1:(l.num_layers)
-        m = view(l.weight, :, :, i) * h
+        m = view(l.weight, :, :, i) * (fixed_src ? hj : h)
         m = propagate(copy_xj, g, l.aggr; xj = m)
         _, h = l.gru(m, h)
     end

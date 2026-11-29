@@ -24,7 +24,7 @@ The table below lists all graph convolutional layers implemented in the *GNNLux.
 | [`EdgeConv`](@ref)          |          |           |             |       ✓      |                            |  
 | [`GATConv`](@ref)           |          |           |     ✓       |       ✓      |              ✓             |
 | [`GATv2Conv`](@ref)         |          |           |     ✓       |       ✓      |             ✓              |
-| [`GatedGraphConv`](@ref)    |     ✓    |           |             |              |            ✓               |
+| [`GatedGraphConv`](@ref)    |     ✓    |           |             |       ✓      |            ✓               |
 | [`GCNConv`](@ref)           |     ✓    |     ✓     |             |       ✓      |                            |
 | [`GINConv`](@ref)           |     ✓    |           |             |       ✓      |               ✓           |
 | [`GMMConv`](@ref)           |          |           |     ✓       |              |                            |

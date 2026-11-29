@@ -495,6 +495,23 @@ where ``\mathbf{h}^{(l)}_i`` denotes the ``l``-th hidden variables passing throu
 - `aggr`: Aggregation operator for the incoming messages (e.g. `+`, `*`, `max`, `min`, and `mean`).
 - `init`: Weight initialization function.
 
+# Forward
+
+    (::GatedGraphConv)(g, x) -> AbstractMatrix
+
+- `g`: A `GNNGraph`, or a `GNNHeteroGraph` with a single edge type (e.g. within a [`HeteroGraphConv`](@ref)).
+- `x`: A node feature matrix of size `(in, num_nodes)` with `in <= out`,
+  or a tuple `(xj, xi)` of source and target node features of sizes `(in_j, num_src_nodes)` and `(in_i, num_dst_nodes)`,
+  with `in_j, in_i <= out`.
+
+Returns the target node features of size `(out, num_dst_nodes)`.
+
+When `xj` and `xi` are distinct arrays (e.g. source and target nodes of different types),
+the source nodes have no hidden state evolving in the recursion: their padded features ``[\mathbf{x}_j; \mathbf{0}]``
+are used in place of ``\mathbf{h}^{(l-1)}_j`` at every step, while the target states ``\mathbf{h}^{(l)}_i`` evolve through the GRU.
+If `xj` and `xi` are the same array (as passed by [`HeteroGraphConv`](@ref) for relations whose source and target
+node types coincide), the source states evolve as well, as in the homogeneous case.
+
 # Examples:
 
 ```julia
