@@ -30,7 +30,7 @@ The table below lists all graph convolutional layers implemented in the *GNNLux.
 | [`GMMConv`](@ref)           |          |           |     ✓       |              |                            |
 | [`GraphConv`](@ref)         |     ✓    |           |             |       ✓      |              ✓             |   
 | [`MEGNetConv`](@ref)        |          |           |     ✓       |              |                            |              
-| [`NNConv`](@ref)            |          |           |     ✓       |              |                            |
+| [`NNConv`](@ref)            |          |           |     ✓       |       ✓      |                            |
 | [`ResGatedGraphConv`](@ref) |          |           |             |       ✓      |               ✓             |
 | [`SAGEConv`](@ref)          |     ✓    |           |             |       ✓      |             ✓               |
 | [`SGConv`](@ref)            |     ✓    |           |             |              |             ✓             |
