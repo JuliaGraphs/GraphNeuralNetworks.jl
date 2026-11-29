@@ -283,7 +283,8 @@ end
 function _graph_indicator_after_node_growth(g::GNNGraph, n_new_nodes::Integer)
     n_new_nodes <= 0 && return g.graph_indicator
     g.num_graphs > 1 && throw(ArgumentError(
-        "Cannot add nodes to a batched graph without specifying which graph they belong to.",
+        "Cannot add nodes to a batched graph without specifying which graph they belong to. " *
+        "Use `unbatch`, modify the component graphs, and `batch` them again.",
     ))
     isnothing(g.graph_indicator) && return nothing
     return cat_features(g.graph_indicator, ones_like(g.graph_indicator, n_new_nodes))
