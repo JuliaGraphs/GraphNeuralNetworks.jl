@@ -187,6 +187,20 @@ end
     @test g2.num_edges[(:A, :to, :A)] === g1.num_edges[(:A, :to, :A)] + g1.num_nodes[(:A)]
 end
 
+@testitem "edge_features" begin
+    et = (:A, :to, :B)
+    eindex = ([1, 2, 2], [3, 1, 2])
+    e = rand(Float32, 2, 3)
+    @test edge_features(GNNHeteroGraph(et => eindex; edata = Dict(et => e))) === e
+    @test edge_features(GNNHeteroGraph(et => eindex)) === nothing
+    g = GNNHeteroGraph(et => eindex; edata = Dict(et => (a = e, b = e)))
+    @test_throws ArgumentError edge_features(g)
+
+    g = rand_bipartite_heterograph((2, 3), 4; edata = Dict(et => rand(2, 4), (:B, :to, :A) => rand(2, 4)))
+    @test_throws ArgumentError edge_features(g)
+    @test edge_features(edge_type_subgraph(g, et)) === g.edata[et].e
+end
+
 ## Cannot test this because DataStore is not an ordered collection
 ## Uncomment when/if it will be based on OrderedDict
 # @testset "show" begin

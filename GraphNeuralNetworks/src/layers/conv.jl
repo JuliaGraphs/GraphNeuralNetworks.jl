@@ -703,6 +703,18 @@ For convenience, also functions returning a single `(out*in, num_edges)` matrix 
 - `bias`: Add learnable bias.
 - `init`: Weights' initializer.
 
+# Forward
+
+    (::NNConv)(g, x, e = edge_features(g)) -> AbstractMatrix
+
+Takes as input a graph `g`, node features `x` and edge features `e` of size `(num_edge_features, num_edges)`.
+If `e` is not given, the edge features stored in `g` are used.
+`x` is either a matrix of size `(in, num_nodes)` or, for bipartite graphs
+(e.g. a relation of a heterogeneous graph in [`HeteroGraphConv`](@ref)), a tuple `(xj, xi)`
+of source and target node features: ``W`` acts on the targets `xi`, the edge-conditioned
+weights on the sources `xj`. Returns a matrix of size `(out, num_nodes)`
+(`(out, num_target_nodes)` for tuple input).
+
 # Examples:
 
 ```julia
@@ -746,7 +758,11 @@ function NNConv(ch::Pair{Int, Int}, nn, σ = identity; aggr = +, bias = true,
     return NNConv(W, b, nn, σ, aggr)
 end
 
-(l::NNConv)(g, x, e) = GNNlib.nn_conv(l, g, x, e)
+function (l::NNConv)(g, x, e = edge_features(g))
+    e === nothing &&
+        throw(ArgumentError("NNConv requires edge features: pass them as `l(g, x, e)` or store them in the graph's `edata`"))
+    return GNNlib.nn_conv(l, g, x, e)
+end
 
 (l::NNConv)(g::GNNGraph) = GNNGraph(g, ndata = l(g, node_features(g), edge_features(g)))
 

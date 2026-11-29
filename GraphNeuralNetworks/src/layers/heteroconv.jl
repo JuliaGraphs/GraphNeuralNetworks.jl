@@ -18,6 +18,9 @@ have to be aggregated using the `aggr` function. The default is to sum the outpu
 * `x::Union{NamedTuple,Dict}`: The input node features. The keys are node types and the
   values are node feature tensors.
 
+Layers needing edge features (e.g. [`NNConv`](@ref)) read them from each relation's `edata`,
+via [`edge_features`](@ref) on the subgraph returned by [`edge_type_subgraph`](@ref).
+
 # Examples 
 
 ```jldoctest

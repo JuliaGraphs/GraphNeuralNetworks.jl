@@ -218,4 +218,41 @@
         @test dx.A ≈ ndx[1].A rtol=1e-3
         @test dx.B ≈ ndx[1].B rtol=1e-3
     end
+
+    @testset "NNConv" begin
+        nA, nB, din, dout, de = 2, 3, 4, 2, 5
+        sAB, tAB = [1, 1, 2, 2], [1, 2, 2, 3]
+        sBA, tBA = [1, 3, 3], [1, 1, 2]
+        eAB, eBA = rand(Float32, de, 4), rand(Float32, de, 3)
+        g = GNNHeteroGraph(((:A, :to, :B) => (sAB, tAB), (:B, :to, :A) => (sBA, tBA));
+                           num_nodes = Dict(:A => nA, :B => nB),
+                           edata = Dict((:A, :to, :B) => eAB, (:B, :to, :A) => eBA))
+        x = (A = rand(Float32, din, nA), B = rand(Float32, din, nB))
+        lAB = NNConv(din => dout, Dense(de => dout * din), tanh)
+        lBA = NNConv(din => dout, Dense(de => dout * din), tanh)
+        layers = HeteroGraphConv((:A, :to, :B) => lAB, (:B, :to, :A) => lBA)
+
+        # reference: homogeneous NNConv on graphs whose nodes are [A nodes; B nodes]
+        gAB = GNNGraph(sAB, nA .+ tAB, num_nodes = nA + nB)
+        gBA = GNNGraph(nA .+ sBA, tBA, num_nodes = nA + nB)
+        function ref(lAB, lBA, x)
+            xAB = hcat(x.A, x.B)
+            return (A = lBA(gBA, xAB, eBA)[:, 1:nA], B = lAB(gAB, xAB, eAB)[:, (nA + 1):end])
+        end
+        y = layers(g, x)
+        yref = ref(lAB, lBA, x)
+        @test y.A ≈ yref.A
+        @test y.B ≈ yref.B
+
+        loss(y) = sum(abs2, y.A) + sum(abs2, y.B)
+        grad, dx = gradient((m, x) -> loss(m(g, x)), layers, x)
+        gradAB, gradBA, dxref = gradient((lAB, lBA, x) -> loss(ref(lAB, lBA, x)), lAB, lBA, x)
+        @test grad.layers[1].weight ≈ gradAB.weight
+        @test grad.layers[1].nn.weight ≈ gradAB.nn.weight
+        @test grad.layers[2].bias ≈ gradBA.bias
+        @test dx.A ≈ dxref.A
+        @test dx.B ≈ dxref.B
+
+        @test_throws ArgumentError layers(rand_bipartite_heterograph((nA, nB), 4), x)
+    end
 end
