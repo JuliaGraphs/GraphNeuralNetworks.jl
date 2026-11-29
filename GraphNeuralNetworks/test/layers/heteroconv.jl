@@ -149,13 +149,13 @@
         y = layers(hg, x); 
         @test size(y.A) == (2, 2) && size(y.B) == (2, 3)
     end
-
+    
     @testset "GCNConv" begin
         g = rand_bipartite_heterograph((2,3), 6)
         x = (A = rand(Float32, 4,2), B = rand(Float32, 4, 3))
         layers = HeteroGraphConv( (:A, :to, :B) => GCNConv(4 => 2, tanh),
                                     (:B, :to, :A) => GCNConv(4 => 2, tanh));
-        y = layers(g, x);
+        y = layers(g, x); 
         @test size(y.A) == (2,2) && size(y.B) == (2,3)
     end
 
@@ -257,14 +257,40 @@
     end
 
     @testset "GMMConv" begin
-        ein = 4
-        g = rand_bipartite_heterograph((2, 3), 6; 
-            edata=Dict((:A, :to, :B) => (x=rand(Float32, ein, 6),), 
-                       (:B, :to, :A) => (x=rand(Float32, ein, 6),)))
-        x = (A = rand(Float32, 4, 2), B = rand(Float32, 4, 3))
-        layers = HeteroGraphConv((:A, :to, :B) => GMMConv((4, ein) => 2, K=2),
-                                 (:B, :to, :A) => GMMConv((4, ein) => 2, K=2));
-        y = layers(g, x);
-        @test size(y.A) == (2, 2) && size(y.B) == (2, 3)
+        ein = 3
+        et1, et2 = (:A, :to, :B), (:B, :to, :A)
+        g = rand_bipartite_heterograph((2, 3), 6;
+                edata = Dict(et1 => rand(Float32, ein, 6), et2 => rand(Float32, ein, 6)))
+        # different feature sizes per node type: the residual must use the target features
+        x = (A = rand(Float32, 4, 2), B = rand(Float32, 3, 3))
+        l1 = GMMConv((4, ein) => 3, tanh; K = 2, residual = true)
+        l2 = GMMConv((3, ein) => 2; K = 3)
+        layers = HeteroGraphConv(et1 => l1, et2 => l2)
+        y = layers(g, x)
+
+        function gmm_ref(l, (s, t), xj, xi, e)
+            (nin, _), out = l.ch
+            Θ = reshape(l.dense_x.weight, out, l.K, nin)
+            h = zeros(Float32, out, size(xi, 2))
+            for i in axes(h, 2)
+                nbrs = findall(==(i), t)
+                for n in nbrs, k in 1:l.K
+                    w = exp(-sum(abs2, (e[:, n] .- l.mu[:, k]) .* l.sigma_inv[:, k]) / 2)
+                    h[:, i] .+= w .* (Θ[:, k, :] * xj[:, s[n]]) ./ (l.K * length(nbrs))
+                end
+            end
+            h = l.σ.(h .+ l.bias)
+            return l.residual ? h .+ xi : h
+        end
+        @test y.B ≈ gmm_ref(l1, edge_index(g, et1), x.A, x.B, g.edata[et1].e)
+        @test y.A ≈ gmm_ref(l2, edge_index(g, et2), x.B, x.A, g.edata[et2].e)
+
+        loss(x) = sum(abs2, layers(g, x).A) + sum(abs2, layers(g, x).B)
+        dx = gradient(loss, x)[1]
+        _, (ndx,) = finitediff_withgradient(loss, x)
+        @test dx.A ≈ ndx.A rtol=1e-3
+        @test dx.B ≈ ndx.B rtol=1e-3
+
+        @test_throws ArgumentError layers(hg, x)
     end
 end

@@ -211,6 +211,18 @@ end
         e = randn(rng, Float32, ein_dims, g.num_edges)
         l = GMMConv((in_dims, ein_dims) => out_dims, tanh; K = 2, residual = false)
         test_lux_layer(rng, l, g, x; outputsize=(out_dims,), e)
+
+        # bipartite subgraph with edge features read from the graph,
+        # against the same graph with the union of the nodes
+        ps, st = LuxCore.setup(rng, l)
+        hg = rand_bipartite_heterograph(rng, (4, 6), 12;
+                edata = Dict((:A, :to, :B) => randn(rng, Float32, ein_dims, 12)))
+        sg = edge_type_subgraph(hg, (:A, :to, :B))
+        xA, xB = randn(rng, Float32, in_dims, 4), randn(rng, Float32, in_dims, 6)
+        y, _ = l(sg, (xA, xB), ps, st)
+        s, t = edge_index(sg)
+        gu = GNNGraph(s, t .+ 4; num_nodes = 10, edata = edge_features(sg))
+        @test y ≈ l(gu, hcat(xA, xB), ps, st)[1][:, 5:10]
     end
 
     @testset "ResGatedGraphConv" begin
