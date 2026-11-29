@@ -825,7 +825,7 @@ and the attention coefficients will be calculated as
 - `heads`: Number attention heads. Default `1`.
 - `concat`: Concatenate layer output or not. If not, layer output is averaged over the heads. Default `true`.
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
-- `init_weight`: Weights' initializer. Default `glorot_uniform`.
+- `init_weight`: Initializer for the projections `W`, `W_e` and the attention vector `a`, called as `init_weight(rng, dims...)`. Default `glorot_uniform`.
 - `init_bias`: Bias initializer. Default `zeros32`.
 - `use_bias`: Add learnable bias. Default `true`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
@@ -963,7 +963,7 @@ and the attention coefficients will be calculated as
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
 - `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
-- `init_weight`: Weights' initializer. Default `glorot_uniform`.
+- `init_weight`: Initializer for the projections `W_1`, `W_2`, `W_3` and the attention vector `a`, called as `init_weight(rng, dims...)`. Default `glorot_uniform`.
 - `init_bias`: Bias initializer. Default `zeros32`.
 - `use_bias`: Add learnable bias. Default `true`.
 
