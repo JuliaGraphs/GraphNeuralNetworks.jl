@@ -16,11 +16,11 @@
     @test all(isone, ps.dense_e.weight)
 end
 
-@testitem "GMM weight initialization" begin
+@testitem "GMMConv weight initialization" begin
     using Lux, Random
 
     init_weight(rng::AbstractRNG, dims...) = ones(Float32, dims...)
-    l = GMMConv((4, 2) => 3; K = 2, use_bias = false, init_weight)
+    l = GMMConv((4, 2) => 3; K = 2, init_weight)
     ps, _ = Lux.setup(Xoshiro(0), l)
     @test all(isone, ps.mu)
     @test all(isone, ps.sigma_inv)
