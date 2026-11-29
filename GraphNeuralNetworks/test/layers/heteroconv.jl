@@ -155,15 +155,28 @@
         x = (A = rand(Float32, 4,2), B = rand(Float32, 4, 3))
         layers = HeteroGraphConv( (:A, :to, :B) => GCNConv(4 => 2, tanh),
                                     (:B, :to, :A) => GCNConv(4 => 2, tanh));
-        y = layers(g, x);
+        y = layers(g, x); 
         @test size(y.A) == (2,2) && size(y.B) == (2,3)
     end
 
     @testset "AGNNConv" begin
         x = (A = rand(Float32, 4, 2), B = rand(Float32, 4, 3))
-        layers = HeteroGraphConv((:A, :to, :B) => AGNNConv(),
-                                 (:B, :to, :A) => AGNNConv())
+        layers = HeteroGraphConv((:A, :to, :B) => AGNNConv(init_beta = 2.0f0),
+                                 (:B, :to, :A) => AGNNConv(init_beta = 2.0f0))
         y = layers(hg, x)
-        @test size(y.A) == (4, 2) && size(y.B) == (4, 3)
+        # reference: homogeneous layer on the graph with nodes A ∪ B;
+        # no self loops are added to relations between different node types
+        sAB, tAB = edge_index(hg, (:A, :to, :B))
+        sBA, tBA = edge_index(hg, (:B, :to, :A))
+        g = GNNGraph([sAB; sBA .+ 2], [tAB .+ 2; tBA], num_nodes = 5)
+        ŷ = AGNNConv(init_beta = 2.0f0, add_self_loops = false)(g, [x.A x.B])
+        @test y.A ≈ ŷ[:, 1:2]
+        @test y.B ≈ ŷ[:, 3:5]
+
+        s, t = [1, 2, 3, 3], [2, 3, 1, 2]
+        hg_AA = GNNHeteroGraph((:A, :to, :A) => (s, t))
+        x = rand(Float32, 4, 3)
+        y = HeteroGraphConv((:A, :to, :A) => AGNNConv())(hg_AA, (; A = x))
+        @test y.A ≈ AGNNConv()(GNNGraph(s, t), x)
     end
 end

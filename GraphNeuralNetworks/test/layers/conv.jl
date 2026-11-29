@@ -412,6 +412,30 @@ end
         @test size(l(g, g.x)) == (D_IN, g.num_nodes)
         test_gradients(l, g, g.x, rtol = RTOL_HIGH)
     end
+
+    function agnn_ref(g, xj, xi, β)
+        s, t = edge_index(g)
+        cosine(a, b) = sum(a .* b) / sqrt(sum(abs2, a) * sum(abs2, b))
+        y = zeros(Float32, size(xj, 1), size(xi, 2))
+        for i in axes(xi, 2)
+            js = s[t .== i]
+            w = [exp(β * cosine(xi[:, i], xj[:, j])) for j in js]
+            for (wk, j) in zip(w, js)
+                y[:, i] .+= wk / sum(w) .* xj[:, j]
+            end
+        end
+        return y
+    end
+
+    for g in TEST_GRAPHS
+        @test l(g, g.x) ≈ agnn_ref(add_self_loops(g), g.x, g.x, 2.0f0)
+    end
+
+    g = TEST_GRAPHS[2]
+    xj, xi = randn(Float32, D_IN, g.num_nodes), randn(Float32, D_IN, g.num_nodes)
+    @test l(g, (xj, xi)) ≈ agnn_ref(add_self_loops(g), xj, xi, 2.0f0)
+    l = AGNNConv(init_beta = 2.0f0, add_self_loops = false)
+    @test l(g, (xj, xi)) ≈ agnn_ref(g, xj, xi, 2.0f0)
 end
 
 @testitem "AGNNConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
@@ -422,13 +446,6 @@ end
         @test size(l(g, g.x)) == (D_IN, g.num_nodes)
         test_gradients(l, g, g.x, rtol = RTOL_HIGH, test_gpu = true)
     end   
-    l_bip = AGNNConv(add_self_loops=false)
-    s = [1, 1, 2, 3]
-    t = [1, 2, 1, 2]
-    g = GNNGraph((s, t)) |> gpu
-    x = (randn(Float32, D_IN, 3) |> gpu, randn(Float32, D_IN, 2) |> gpu)
-    y = l_bip(g, x)
-    @test size(y) == (D_IN, 2)
 end
 
 @testitem "MEGNetConv" setup=[TolSnippet, TestModule] begin
