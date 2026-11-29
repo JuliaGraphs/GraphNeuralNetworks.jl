@@ -241,6 +241,21 @@ end
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
         test_gradients(l, g, g.x, rtol = RTOL_HIGH)
     end
+
+    @testset "reference" begin
+        for g in TEST_GRAPHS
+            s, t = edge_index(g)
+            h = vcat(g.x, zeros(Float32, D_OUT - D_IN, g.num_nodes))
+            for k in 1:num_layers
+                m = zeros(Float32, D_OUT, g.num_nodes)
+                for (j, i) in zip(s, t)
+                    m[:, i] .+= l.weight[:, :, k] * h[:, j]
+                end
+                _, h = l.gru(m, h)
+            end
+            @test l(g, g.x) ≈ h
+        end
+    end
 end
 
 

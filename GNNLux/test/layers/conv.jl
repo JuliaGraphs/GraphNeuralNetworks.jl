@@ -115,6 +115,12 @@ end
     @testset "GatedGraphConv" begin
         l = GatedGraphConv(in_dims, 3)
         test_lux_layer(rng, l, g, x, outputsize=(in_dims,))
+
+        ps, st = LuxCore.setup(rng, l)
+        @test l(g, (x, x), ps, st)[1] == l(g, x, ps, st)[1]
+        sg = edge_type_subgraph(rand_bipartite_heterograph(rng, (4, 6), 10), (:A, :to, :B))
+        y, _ = l(sg, (randn(rng, Float32, 2, 4), randn(rng, Float32, in_dims, 6)), ps, st)
+        @test size(y) == (in_dims, 6)
     end
 
     @testset "GINConv" begin
