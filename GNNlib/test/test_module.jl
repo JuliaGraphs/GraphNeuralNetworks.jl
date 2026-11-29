@@ -48,9 +48,8 @@ if TEST_MOONCAKE
     import Mooncake
 end
 
-# Enzyme.jl requires Julia >= 1.12 for the graph code paths exercised here:
-# on 1.10 it recurses forever through `fieldnames(::UnionAll)` in GNNGraph's
-# property sugar (https://github.com/EnzymeAD/Enzyme.jl/issues/3423).
+# Enzyme runs only in the CI job on the latest Julia release, to keep the 1.10
+# job's run time down.
 const TEST_ENZYME = VERSION >= v"1.12"
 if TEST_ENZYME
     import Enzyme # loads FluxEnzymeExt, which backs Flux.AutoEnzyme()
@@ -59,7 +58,7 @@ end
 # from this module
 export D_IN, D_OUT, GRAPH_TYPES, TEST_GRAPHS,
        test_gradients, finitediff_withgradient,
-       check_equal_leaves, gpu_backend, TEST_MOONCAKE, TEST_ENZYME
+       check_equal_leaves, gpu_backend, TEST_MOONCAKE
 
 
 const D_IN = 3
@@ -106,6 +105,10 @@ function test_gradients(
             ad_backends = test_gpu ? [] :
                           [Flux.AutoZygote(), Flux.AutoMooncake(), Flux.AutoEnzyme()],
             loss = (f, g, xs...) -> mean(f(g, xs...)),
+            # false skips Enzyme on :dense graphs, where `propagate(copy_xj, g, +)`
+            # multiplies by the union-typed `adjacency_matrix(g; weighted = false)`
+            # and Enzyme throws an IllegalTypeAnalysisException.
+            enzyme_dense = true,
             )
 
     # Mooncake requires Julia >= 1.12 and errors on sparse graph internals.
@@ -113,8 +116,8 @@ function test_gradients(
         ad_backends = filter(b -> !(b isa Flux.AutoMooncake), ad_backends)
     end
 
-    # Enzyme requires Julia >= 1.12. Layers it cannot handle opt out per call site.
-    if !TEST_ENZYME
+    # Other layers Enzyme cannot handle opt out per call site via `ad_backends`.
+    if !TEST_ENZYME || (!enzyme_dense && get_graph_type(graph) == :dense)
         ad_backends = filter(b -> !(b isa Flux.AutoEnzyme), ad_backends)
     end
 

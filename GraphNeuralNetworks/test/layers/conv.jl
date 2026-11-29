@@ -146,12 +146,7 @@ end
     l = GraphConv(D_IN => D_OUT)
     for g in TEST_GRAPHS
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
-        # Enzyme fails with an IllegalTypeAnalysisException on :dense graphs, where
-        # `propagate(copy_xj, g, +)` multiplies by a union-typed adjacency matrix.
-        test_gradients(l, g, g.x, rtol = RTOL_HIGH,
-                       ad_backends = get_graph_type(g) == :dense ?
-                                     [Flux.AutoZygote(), Flux.AutoMooncake()] :
-                                     [Flux.AutoZygote(), Flux.AutoMooncake(), Flux.AutoEnzyme()])
+        test_gradients(l, g, g.x, rtol = RTOL_HIGH, enzyme_dense = false)
     end
 
     l = GraphConv(D_IN => D_OUT, tanh, bias = false, aggr = mean)
@@ -277,14 +272,10 @@ end
     num_layers = 3
     l = GatedGraphConv(D_OUT, num_layers)
     @test size(l.weight) == (D_OUT, D_OUT, num_layers)
+
     for g in TEST_GRAPHS
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
-        # Enzyme fails with an IllegalTypeAnalysisException on :dense graphs, where
-        # `propagate(copy_xj, g, +)` multiplies by a union-typed adjacency matrix.
-        test_gradients(l, g, g.x, rtol = RTOL_HIGH,
-                       ad_backends = get_graph_type(g) == :dense ?
-                                     [Flux.AutoZygote(), Flux.AutoMooncake()] :
-                                     [Flux.AutoZygote(), Flux.AutoMooncake(), Flux.AutoEnzyme()])
+        test_gradients(l, g, g.x, rtol = RTOL_HIGH, enzyme_dense = false)
     end
 
     @testset "reference" begin
@@ -404,12 +395,7 @@ end
     l = SAGEConv(D_IN => D_OUT, tanh, bias = false, aggr = +)
     for g in TEST_GRAPHS
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
-        # Enzyme fails with an IllegalTypeAnalysisException on :dense graphs, where
-        # `propagate(copy_xj, g, +)` multiplies by a union-typed adjacency matrix.
-        test_gradients(l, g, g.x, rtol = RTOL_HIGH,
-                       ad_backends = get_graph_type(g) == :dense ?
-                                     [Flux.AutoZygote(), Flux.AutoMooncake()] :
-                                     [Flux.AutoZygote(), Flux.AutoMooncake(), Flux.AutoEnzyme()])
+        test_gradients(l, g, g.x, rtol = RTOL_HIGH, enzyme_dense = false)
     end
 end
 
@@ -725,7 +711,7 @@ end
 
 @testitem "DConv" setup=[TolSnippet, TestModule] begin
     using .TestModule
-    K = [1, 2, 3] # for different number of hops       
+    K = [1, 2, 3] # for different number of hops
     for k in K
         l = DConv(D_IN => D_OUT, k)
         for g in TEST_GRAPHS

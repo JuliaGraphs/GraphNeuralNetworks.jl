@@ -18,11 +18,8 @@
 
         Flux.testmode!(gnn)
 
-        # Enzyme fails with an IllegalTypeAnalysisException on :dense graphs, where
-        # `propagate(copy_xj, g, +)` multiplies by a union-typed adjacency matrix.
-        test_gradients(gnn, g, x, rtol = 1e-5,
-                       ad_backends = GRAPH_T == :dense ? [Flux.AutoZygote()] :
-                                     [Flux.AutoZygote(), Flux.AutoEnzyme()])
+        test_gradients(gnn, g, x, rtol = 1e-5, enzyme_dense = false,
+                       ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
 
         @testset "constructor with names" begin
             m = GNNChain(GCNConv(din => d),
@@ -57,10 +54,8 @@
 
             Flux.trainmode!(gnn)
 
-            # Same :dense limitation as above; Enzyme handles the other graph types.
-            test_gradients(gnn, g, x, rtol = 1e-4, atol=1e-4,
-                           ad_backends = GRAPH_T == :dense ? [Flux.AutoZygote()] :
-                                         [Flux.AutoZygote(), Flux.AutoEnzyme()])
+            test_gradients(gnn, g, x, rtol = 1e-4, atol=1e-4, enzyme_dense = false,
+                           ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
         end
     end
 

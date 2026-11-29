@@ -23,4 +23,5 @@ Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 GNNlib = {path = ".."}
 
 [compat]
+Enzyme = "0.13.218"
 NNlib = "0.9.45"

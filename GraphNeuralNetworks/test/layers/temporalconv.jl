@@ -218,10 +218,10 @@ end
     # with no initial state
     test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW,
                    ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
-    # with initial state: the cell returns the same array in the output and in the
-    # state, and Enzyme accumulates both paths into the one shadow that aliased
-    # primal memory must share (EnzymeAD/Enzyme.jl#3408), so it disagrees with the
-    # per-slot partials Zygote and finite differences report.
+    # with initial state: `state.weight` and `state.lstm[1]` are the same array
+    # (`LSTMCell` returns `h, (h, c)`). Enzyme gives aliased inputs one shadow that sums
+    # both slots' gradients (EnzymeAD/Enzyme.jl#3408), while Zygote and finite
+    # differences report each slot separately.
     test_gradients(cell, g, g.x, state, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW,
                    ad_backends = [Flux.AutoZygote()])
 end
