@@ -664,6 +664,9 @@ end
 
 ######################## TAGConv ######################################
 
+# TAGConv, Du et al. (2017), https://arxiv.org/abs/1710.10370:
+#   H = Σ_{k=0}^{K} Θ_k Âᵏ x,  Â = D^{-1/2} A D^{-1/2}
+# with one weight matrix per hop, `l.weight[:, :, k + 1]` for `Θ_k`, as in PyG's `TAGConv`.
 function tag_conv(l, g::GNNGraph, x::AbstractMatrix{T},
                      edge_weight::EW = nothing) where
     {T, EW <: Union{Nothing, AbstractVector}}
@@ -672,6 +675,7 @@ function tag_conv(l, g::GNNGraph, x::AbstractMatrix{T},
     if edge_weight !== nothing
         @assert length(edge_weight)==g.num_edges "Wrong number of edge weights (expected $(g.num_edges) but given $(length(edge_weight)))"
     end
+    @assert size(l.weight, 3) == l.k + 1 "TAGConv needs one weight matrix for each hop 0:k, i.e. a weight of size (out, in, k + 1)"
 
     if l.add_self_loops
         g = add_self_loops(g)
@@ -680,7 +684,6 @@ function tag_conv(l, g::GNNGraph, x::AbstractMatrix{T},
             @assert length(edge_weight) == g.num_edges
         end
     end
-    Dout, Din = size(l.weight)
     if edge_weight !== nothing
         d = degree(g, T; dir = :in, edge_weight)
     else
@@ -688,9 +691,8 @@ function tag_conv(l, g::GNNGraph, x::AbstractMatrix{T},
     end
     c = 1 ./ sqrt.(d)
 
-    sum_pow = 0
-    sum_total = 0
-    for iter in 1:(l.k)
+    h = l.weight[:, :, 1] * x                 # hop 0
+    for k in 1:(l.k)
         x = x .* c'
         if edge_weight !== nothing
             x = propagate(e_mul_xj, g, +, xj = x, e = edge_weight)
@@ -699,22 +701,11 @@ function tag_conv(l, g::GNNGraph, x::AbstractMatrix{T},
         else
             x = propagate(copy_xj, g, +, xj = x)
         end
-        x = x .* c'
-
-        # On the first iteration, initialize sum_pow with the first propagated features
-        # On subsequent iterations, accumulate propagated features
-        if iter == 1
-            sum_pow = x
-            sum_total = l.weight * sum_pow
-        else
-            sum_pow += x            
-            # Weighted sum of features for each power of adjacency matrix
-            # This applies the weight matrix to the accumulated sum of propagated features
-            sum_total += l.weight * sum_pow
-        end
+        x = x .* c'                           # x = Âᵏ x
+        h = h + l.weight[:, :, k + 1] * x
     end
 
-    return (sum_total .+ l.bias)
+    return h .+ l.bias
 end
 
 # when we also have edge_weight we need to convert the graph to COO

@@ -1303,6 +1303,8 @@ H^{K} = {\sum}_{k=0}^K (D^{-1/2} A D^{-1/2})^{k} X {\Theta}_{k}
 ```
 
 where `A` is the adjacency matrix of the graph, `D` is the degree matrix, `X` is the input feature matrix, and ``{\Theta}_{k}`` is a unique weight matrix for each hop `k`.
+With the `in × num_nodes` layout of `X` used here, the layer computes `Σ_k Θ_k Âᵏ X`, where `Θ_k = l.weight[:, :, k + 1]`:
+the weight is an array of size `(out, in, k + 1)`.
 
 # Arguments
 - `in`: Number of input features.
@@ -1323,13 +1325,13 @@ g = GNNGraph(s, t)  # Create a graph
 x = randn(Float32, 3, g.num_nodes)  # Random features for each node
 
 # Create a TAGConv layer
-l = TAGConv(3 => 5, k=3; add_self_loops=true)
+l = TAGConv(3 => 5, 3; add_self_loops=true)
 
 # Apply the TAGConv layer
 y = l(g, x)  # Output size: 5 × num_nodes
 ```
 """
-struct TAGConv{A <: AbstractMatrix, B} <: GNNLayer
+struct TAGConv{A <: AbstractArray{<:Any, 3}, B} <: GNNLayer
     weight::A
     bias::B
     k::Int
@@ -1345,7 +1347,8 @@ function TAGConv(ch::Pair{Int, Int}, k = 3;
                   add_self_loops = true,
                   use_edge_weight = false)
     in, out = ch
-    W = init(out, in)
+    # one `(out, in)` matrix for each hop `0:k`, each initialized like a dense layer's weight
+    W = stack(init(out, in) for _ in 0:k)
     b = bias ? Flux.create_bias(W, true, out) : false
     return TAGConv(W, b, k, add_self_loops, use_edge_weight)
 end
@@ -1353,7 +1356,7 @@ end
 (l::TAGConv)(g, x, edge_weight = nothing) = GNNlib.tag_conv(l, g, x, edge_weight)
 
 function Base.show(io::IO, l::TAGConv)
-    out, in = size(l.weight)
+    out, in = size(l.weight, 1), size(l.weight, 2)
     print(io, "TAGConv($in => $out")
     l.k == 1 || print(io, ", ", l.k)
     print(io, ")")
