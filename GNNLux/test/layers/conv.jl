@@ -235,3 +235,16 @@ end
         test_lux_layer(rng, l, g, x, outputsize=(out_dims,))
     end
 end
+
+@testitem "GATConv and GATv2Conv parameterlength" setup=[TestModuleLux] begin
+    using LuxCore
+    rng = StableRNG(1234)
+
+    for Layer in (GATConv, GATv2Conv), heads in (1, 2), concat in (true, false),
+        use_bias in (true, false), ein in (0, 4)
+
+        l = Layer((3, ein) => 5; heads, concat, use_bias, add_self_loops = false)
+        ps = LuxCore.initialparameters(rng, l)
+        @test LuxCore.parameterlength(l) == LuxCore.parameterlength(ps)
+    end
+end
