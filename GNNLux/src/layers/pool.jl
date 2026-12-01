@@ -108,8 +108,8 @@ end
 
 (l::GlobalAttentionPool)(g::GNNGraph) = GNNGraph(g, gdata = l(g, node_features(g), ps, st))
 
-"""
-    TopKPool(adj, k, in_channel)
+@doc raw"""
+    TopKPool(adj, k, in_channel; init = glorot_uniform)
 
 Top-k pooling layer.
 
@@ -118,16 +118,30 @@ Top-k pooling layer.
 - `adj`: Adjacency matrix of a graph.
 - `k`: Top-k nodes are selected to pool together.
 - `in_channel`: The dimension of input channel.
+- `init`: Initializer for the projection vector `p`, called as `init(rng, in_channel)`. Default `glorot_uniform`.
 """
-struct TopKPool{T, S}
-    A::AbstractMatrix{T}
+@concrete struct TopKPool <: AbstractLuxLayer
+    A::AbstractMatrix
     k::Int
-    p::AbstractVector{S}
-    Ã::AbstractMatrix{T}
+    in_channel::Int
+    init
 end
 
 function TopKPool(adj::AbstractMatrix, k::Int, in_channel::Int; init = glorot_uniform)
-    TopKPool(adj, k, init(in_channel), similar(adj, k, k))
+    return TopKPool(adj, k, in_channel, init)
 end
 
-(t::TopKPool)(x::AbstractArray, ps, st) = GNNlib.topk_pool(t, x), st
+function LuxCore.initialparameters(rng::AbstractRNG, l::TopKPool)
+    return (; p = l.init(rng, l.in_channel))
+end
+
+function LuxCore.initialstates(::AbstractRNG, l::TopKPool)
+    return (; Ã = similar(l.A, l.k, l.k))
+end
+
+LuxCore.parameterlength(l::TopKPool) = l.in_channel
+
+function (t::TopKPool)(x::AbstractArray, ps, st)
+    X_, Ã = GNNlib.topk_pool(t.A, t.k, ps.p, x)
+    return X_, (; Ã = copy(Ã))
+end
