@@ -208,6 +208,24 @@ end
     end
 end
 
+@testitem "GATConv custom initializer" setup=[TestModule] begin
+    using .TestModule
+    l = GATConv(4 => 3; init = Flux.ones32)
+    @test all(isone, l.a)
+    @test all(isone, l.dense_x.weight)
+
+    l_edge = GATConv((4, 2) => 3; add_self_loops = false, init = Flux.ones32)
+    @test all(isone, l_edge.a)
+    @test all(isone, l_edge.dense_x.weight)
+    @test all(isone, l_edge.dense_e.weight)
+
+    default_l = GATConv((4, 2) => 3; heads = 2, add_self_loops = false)
+    @test size(default_l.dense_x.weight) == (6, 4)
+    @test size(default_l.dense_e.weight) == (6, 2)
+    @test !all(isone, default_l.dense_x.weight)
+    @test !all(isone, default_l.dense_e.weight)
+end
+
 @testitem "GATConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
     using .TestModule
     for heads in (1, 2), concat in (true, false)
@@ -554,6 +572,18 @@ end
         y = l(g, g.x, g.e)
         test_gradients(l, g, g.x, g.e, rtol = RTOL_HIGH)
     end
+end
+
+@testitem "GMMConv custom initializer" setup=[TestModule] begin
+    using .TestModule
+    l = GMMConv((4, 2) => 3; K = 2, init = Flux.ones32)
+    @test all(isone, l.mu)
+    @test all(isone, l.sigma_inv)
+    @test all(isone, l.dense_x.weight)
+
+    default_l = GMMConv((4, 2) => 3; K = 2)
+    @test size(default_l.dense_x.weight) == (6, 4)
+    @test !all(isone, default_l.dense_x.weight)
 end
 
 @testitem "GMMConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin

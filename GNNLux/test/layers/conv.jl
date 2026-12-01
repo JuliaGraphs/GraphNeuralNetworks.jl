@@ -16,6 +16,22 @@
     @test all(isone, ps.dense_e.weight)
 end
 
+@testitem "GMMConv weight initialization" begin
+    using Lux, Random
+
+    init_weight(rng::AbstractRNG, dims...) = ones(Float32, dims...)
+    l = GMMConv((4, 2) => 3; K = 2, init_weight)
+    ps, _ = Lux.setup(Xoshiro(0), l)
+    @test all(isone, ps.mu)
+    @test all(isone, ps.sigma_inv)
+    @test all(isone, ps.dense_x.weight)
+
+    default_l = GMMConv((4, 2) => 3; K = 2)
+    default_ps, _ = Lux.setup(Xoshiro(0), default_l)
+    @test size(default_ps.dense_x.weight) == (6, 4)
+    @test !all(isone, default_ps.dense_x.weight)
+end
+
 @testitem "layers/conv" setup=[TestModuleLux] begin
     using .TestModuleLux
     
