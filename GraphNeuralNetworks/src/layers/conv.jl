@@ -1648,11 +1648,11 @@ julia> size(y)
 (4, 10)
 ```
 """
-struct DConv <: GNNLayer
+struct DConv{W <: AbstractArray{<:Number, 4}, B} <: GNNLayer
     in::Int
     out::Int
-    weights::AbstractArray
-    bias::AbstractArray
+    weights::W
+    bias::B
     k::Int
 end
 
