@@ -719,6 +719,17 @@ end
             test_gradients(l, g, g.x, rtol = RTOL_HIGH, ad_backends = [Flux.AutoZygote()])
         end
     end
+
+    @testset "bias=false" begin
+        l = DConv(D_IN => D_OUT, 2, bias = false)
+        @test l.bias === false
+        @test length(Flux.trainables(DConv(2 => 3, 2))) == 2
+        @test length(Flux.trainables(l)) == 1
+        for g in TEST_GRAPHS
+            @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
+            test_gradients(l, g, g.x, rtol = RTOL_HIGH, ad_backends = [Flux.AutoZygote()])
+        end
+    end
 end
 
 @testitem "DConv numerical" setup=[TolSnippet, TestModule] begin
@@ -756,8 +767,8 @@ end
                      Float32[0.5, 1.0, 2.0, 0.3, 0.7, 1.5]; num_nodes = 4)
     x_dir = rand(Float32, D_IN, 4)
 
-    for k in 1:3, (g, x) in [(g_dir, x_dir); [(g, g.x) for g in TEST_GRAPHS]]
-        l = DConv(D_IN => D_OUT, k)
+    for k in 1:3, bias in (true, false), (g, x) in [(g_dir, x_dir); [(g, g.x) for g in TEST_GRAPHS]]
+        l = DConv(D_IN => D_OUT, k; bias)
         @test l(g, x) ≈ dconv_reference(l, g, x) rtol=1e-4
     end
 end
