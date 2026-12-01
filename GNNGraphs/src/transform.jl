@@ -6,6 +6,8 @@ Return a graph with the same features as `g`
 but also adding edges connecting the nodes to themselves.
 
 Nodes with already existing self-loops will obtain a second self-loop.
+For graphs stored as an adjacency matrix (`graph_type = :dense` or `:sparse`),
+the second self-loop is not a new edge: `1` is added to the existing diagonal entry.
 
 If the graphs has edge weights, the new edges will have weight 1.
 """
@@ -35,8 +37,9 @@ _add_identity(A) = A + I
 function add_self_loops(g::GNNGraph{<:ADJMAT_T})
     A = g.graph
     @assert isempty(g.edata)
-    num_edges = g.num_edges + g.num_nodes
     A = _add_identity(A)
+    # Count the stored entries: a node that already has a self-loop gets no new entry.
+    num_edges = numnonzeros(A)
     return GNNGraph(A,
              g.num_nodes, num_edges, g.num_graphs,
              g.graph_indicator,
