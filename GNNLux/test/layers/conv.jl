@@ -16,6 +16,43 @@
     @test all(isone, ps.dense_e.weight)
 end
 
+@testitem "GATConv / GATv2Conv dropout testmode and RNG" setup=[TestModuleLux] begin
+    using .TestModuleLux
+    rng = StableRNG(0)
+    g = rand_graph(rng, 10, 30)
+    x = randn(rng, Float32, 4, 10)
+
+    for Layer in (GATConv, GATv2Conv)
+        l = Layer(4 => 4; heads = 2, dropout = 0.5)
+        ps, st = Lux.setup(Xoshiro(0), l)
+
+        # Test mode -> deterministic, rng unchanged
+        st_test = Lux.testmode(st)
+        y1, st1 = l(g, x, ps, st_test)
+        y2, st2 = l(g, x, ps, st_test)
+        @test y1 == y2
+        @test st1 == st_test
+
+        # Train mode -> reproducible from identical st, advances rng
+        y3, st3 = l(g, x, ps, st)
+        y4, _ = l(g, x, ps, st)
+        @test y3 == y4
+        @test st3 !== st
+
+        # Subsequent step with advanced state produces a different mask
+        y5, _ = l(g, x, ps, st3)
+        @test y5 != y3
+
+        # Zero dropout remains deterministic in training mode
+        l0 = Layer(4 => 4; heads = 2, dropout = 0.0)
+        ps0, st0 = Lux.setup(Xoshiro(0), l0)
+        @test l0(g, x, ps0, st0)[1] == l0(g, x, ps0, st0)[1]
+
+        # AD check with dropout > 0
+        test_lux_layer(rng, l, g, x, outputsize = (8,))
+    end
+end
+
 @testitem "layers/conv" setup=[TestModuleLux] begin
     using .TestModuleLux
     

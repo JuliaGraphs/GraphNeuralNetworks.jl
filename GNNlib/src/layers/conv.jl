@@ -109,7 +109,8 @@ end
 
 ####################### GATConv ######################################
 
-function gat_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} = nothing)
+function gat_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} = nothing;
+                  active::Bool = false, rng::Union{Nothing, AbstractRNG} = nothing)
     check_num_nodes(g, x)
     @assert !((e === nothing) && (l.dense_e !== nothing)) "Input edge features required for this layer"
     @assert !((e !== nothing) && (l.dense_e === nothing)) "Input edge features were not specified in the layer constructor"
@@ -132,7 +133,9 @@ function gat_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} =
         x = zero(Wxi)
     else
         α = softmax_edge_neighbors(g, m.logα)
-        α = dropout(α, l.dropout)
+        if active && l.dropout > 0
+            α = rng === nothing ? dropout(α, l.dropout) : dropout(rng, α, l.dropout)
+        end
         β = α .* m.Wxj
         x = aggregate_neighbors(g, +, β)
     end
@@ -165,7 +168,8 @@ end
 
 ####################### GATv2Conv ######################################
 
-function gatv2_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} = nothing)
+function gatv2_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} = nothing;
+                    active::Bool = false, rng::Union{Nothing, AbstractRNG} = nothing)
     check_num_nodes(g, x)
     @assert !((e === nothing) && (l.dense_e !== nothing)) "Input edge features required for this layer"
     @assert !((e !== nothing) && (l.dense_e === nothing)) "Input edge features were not specified in the layer constructor"
@@ -189,7 +193,9 @@ function gatv2_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix}
         x = zero(Wxi)
     else
         α = softmax_edge_neighbors(g, m.logα)
-        α = dropout(α, l.dropout)
+        if active && l.dropout > 0
+            α = rng === nothing ? dropout(α, l.dropout) : dropout(rng, α, l.dropout)
+        end
         β = α .* m.Wxj
         x = aggregate_neighbors(g, +, β)
     end

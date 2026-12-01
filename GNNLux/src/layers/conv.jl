@@ -922,6 +922,20 @@ function LuxCore.initialparameters(rng::AbstractRNG, l::GATConv)
     return ps
 end
 
+function _gat_dropout_state(st)
+    training = get(st, :training, Val(true))
+    active = training === Val(true) || training === true || training === Static.True()
+    rng = hasproperty(st, :rng) ?
+          GNNlib.ignore_derivatives(() -> LuxCore.replicate(st.rng)) :
+          nothing
+    st_new = rng === nothing ? st : (; st..., rng)
+    return active, rng, st_new
+end
+
+function LuxCore.initialstates(rng::AbstractRNG, ::GATConv)
+    return (; rng = LuxCore.replicate(rng), training = Val(true))
+end
+
 (l::GATConv)(g, x, ps, st) = l(g, x, nothing, ps, st)
 
 function (l::GATConv)(g, x, e, ps, st)
@@ -929,9 +943,10 @@ function (l::GATConv)(g, x, e, ps, st)
     dense_e = l.dense_e === nothing ? nothing : 
               StatefulLuxLayer{true}(l.dense_e, ps.dense_e, _getstate(st, :dense_e))
 
+    active, rng, st_new = _gat_dropout_state(st)
     m = (; l.add_self_loops, l.channel, l.heads, l.concat, l.dropout, l.σ, 
            ps.a, bias = _getbias(ps), dense_x, dense_e, l.negative_slope)
-    return GNNlib.gat_conv(m, g, x, e), st
+    return GNNlib.gat_conv(m, g, x, e; active, rng), st_new
 end
 
 function Base.show(io::IO, l::GATConv)
@@ -1079,6 +1094,10 @@ function LuxCore.initialparameters(rng::AbstractRNG, l::GATv2Conv)
     return ps
 end
 
+function LuxCore.initialstates(rng::AbstractRNG, ::GATv2Conv)
+    return (; rng = LuxCore.replicate(rng), training = Val(true))
+end
+
 (l::GATv2Conv)(g, x, ps, st) = l(g, x, nothing, ps, st)
 
 function (l::GATv2Conv)(g, x, e, ps, st)
@@ -1087,9 +1106,10 @@ function (l::GATv2Conv)(g, x, e, ps, st)
     dense_e = l.dense_e === nothing ? nothing : 
               StatefulLuxLayer{true}(l.dense_e, ps.dense_e, _getstate(st, :dense_e))
 
+    active, rng, st_new = _gat_dropout_state(st)
     m = (; l.add_self_loops, l.channel, l.heads, l.concat, l.dropout, l.σ, 
            ps.a, bias = _getbias(ps), dense_i, dense_j, dense_e, l.negative_slope)
-    return GNNlib.gatv2_conv(m, g, x, e), st
+    return GNNlib.gatv2_conv(m, g, x, e; active, rng), st_new
 end
 
 function Base.show(io::IO, l::GATv2Conv)
