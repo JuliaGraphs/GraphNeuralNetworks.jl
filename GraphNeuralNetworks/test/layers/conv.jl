@@ -267,6 +267,37 @@ end
     end
 end
 
+@testitem "GATConv / GATv2Conv dropout testmode" setup=[TolSnippet, TestModule] begin
+    using .TestModule
+    g = rand_graph(10, 30)
+    x = randn(Float32, 4, 10)
+
+    for Layer in (GATConv, GATv2Conv)
+        l = Layer(4 => 4; heads = 2, dropout = 0.5)
+
+        # Default (:auto) outside gradient is inference mode -> deterministic
+        @test l(g, x) == l(g, x)
+
+        # Explicit trainmode! -> stochastic
+        Flux.trainmode!(l)
+        @test any(_ -> l(g, x) != l(g, x), 1:5)
+
+        # Explicit testmode! -> deterministic (and AD-compatible with finite differences)
+        Flux.testmode!(l)
+        @test l(g, x) == l(g, x)
+        test_gradients(l, g, x, rtol = RTOL_LOW, atol = ATOL_LOW)
+
+        # Back to :auto -> deterministic outside gradient
+        Flux.testmode!(l, :auto)
+        @test l(g, x) == l(g, x)
+
+        # Zero dropout remains deterministic in trainmode!
+        l0 = Layer(4 => 4; heads = 2, dropout = 0.0)
+        Flux.trainmode!(l0)
+        @test l0(g, x) == l0(g, x)
+    end
+end
+
 @testitem "GatedGraphConv" setup=[TolSnippet, TestModule] begin
     using .TestModule
     num_layers = 3
