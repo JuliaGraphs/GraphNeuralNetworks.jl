@@ -633,9 +633,10 @@ end
 
 @testitem "TAGConv values" setup=[TolSnippet, TestModule] begin
     using .TestModule
-    using LinearAlgebra
     # https://github.com/JuliaGraphs/GraphNeuralNetworks.jl/issues/752 :
     # y = Σ_{k=0}^K Θ_k Âᵏ x + b, with one weight matrix per hop
+    # Isolated testitems do not have LinearAlgebra, so the normalized adjacency and
+    # its powers are written with broadcasting and matrix products (see also DConv).
     g = GNNGraph([1, 2, 2, 3, 3, 4, 1], [2, 1, 3, 2, 4, 3, 3])
     x = randn(3, g.num_nodes)
     w = 0.5 .+ rand(g.num_edges)
@@ -645,13 +646,30 @@ end
         for (i, j, wij) in zip(s, t, w)
             A[i, j] += wij
         end
-        self_loops && (A += I)
+        if self_loops
+            for i in 1:g.num_nodes
+                A[i, i] += 1
+            end
+        end
         d = vec(sum(A; dims = 1))   # in-degree
-        return Diagonal(1 ./ sqrt.(d)) * A * Diagonal(1 ./ sqrt.(d))
+        # `s .* A .* reshape(s, 1, :)` is `Diagonal(s) * A * Diagonal(s)`, without LinearAlgebra
+        s = 1 ./ sqrt.(d)
+        return s .* A .* reshape(s, 1, :)
+    end
+    function matpow(A, k)
+        n = size(A, 1)
+        P = zeros(eltype(A), n, n)
+        for i in 1:n
+            P[i, i] = one(eltype(A))
+        end
+        for _ in 1:k
+            P = P * A
+        end
+        return P
     end
     # features are columns and `A[i, j]` is the edge `i → j`, so Âᵏ x in the paper's notation
     # (rows of x aggregated over the in-neighbors) is `x * Âᵏ` here
-    dense(l, A, x) = sum(l.weight[:, :, k + 1] * x * A^k for k in 0:(l.k)) .+ l.bias
+    dense(l, A, x) = sum(l.weight[:, :, k + 1] * x * matpow(A, k) for k in 0:(l.k)) .+ l.bias
     for k in (1, 2, 3)
         l = Flux.f64(TAGConv(3 => 2, k))
         @test size(l.weight) == (2, 3, k + 1)
