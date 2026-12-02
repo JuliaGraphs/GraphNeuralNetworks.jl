@@ -1193,7 +1193,7 @@ LuxCore.outputsize(d::SGConv) = (d.out_dims,)
 
 function Base.show(io::IO, l::SGConv)
     print(io, "SGConv(", l.in_dims, " => ", l.out_dims)
-    l.k || print(io, ", ", l.k)
+    l.k == 1 || print(io, ", ", l.k)
     l.use_bias || print(io, ", use_bias=false")
     l.add_self_loops || print(io, ", add_self_loops=false")
     !l.use_edge_weight || print(io, ", use_edge_weight=true")
