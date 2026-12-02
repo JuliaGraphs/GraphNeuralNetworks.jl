@@ -906,7 +906,18 @@ function GATConv(ch::Pair{NTuple{2, Int}, Int}, σ = identity;
 end
 
 LuxCore.outputsize(l::GATConv) = (l.concat ? l.channel[2]*l.heads : l.channel[2],)
-##TODO: parameterlength
+
+function LuxCore.parameterlength(l::GATConv)
+    (_, ein), out = l.channel
+    n = parameterlength(l.dense_x) + (ein > 0 ? 3out : 2out) * l.heads
+    if ein > 0
+        n += parameterlength(l.dense_e)
+    end
+    if l.use_bias
+        n += l.concat ? out * l.heads : out
+    end
+    return n
+end
 
 function LuxCore.initialparameters(rng::AbstractRNG, l::GATConv)
     (in, ein), out = l.channel
@@ -1062,7 +1073,18 @@ end
 
 
 LuxCore.outputsize(l::GATv2Conv) = (l.concat ? l.channel[2]*l.heads : l.channel[2],)
-##TODO: parameterlength
+
+function LuxCore.parameterlength(l::GATv2Conv)
+    (_, ein), out = l.channel
+    n = parameterlength(l.dense_i) + parameterlength(l.dense_j) + out * l.heads
+    if ein > 0
+        n += parameterlength(l.dense_e)
+    end
+    if l.use_bias
+        n += l.concat ? out * l.heads : out
+    end
+    return n
+end
 
 function LuxCore.initialparameters(rng::AbstractRNG, l::GATv2Conv)
     (in, ein), out = l.channel
