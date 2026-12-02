@@ -110,6 +110,17 @@ end
     @testset "SGConv" begin
         l = SGConv(in_dims => out_dims, 2)
         test_lux_layer(rng, l, g, x, outputsize=(out_dims,))
+
+        @test sprint(show, SGConv(in_dims => out_dims)) == "SGConv($in_dims => $out_dims)"
+        @test sprint(show, l) == "SGConv($in_dims => $out_dims, 2)"
+        @test sprint(show, SGConv(in_dims => out_dims; use_bias=false)) ==
+              "SGConv($in_dims => $out_dims, use_bias=false)"
+        @test sprint(show, SGConv(in_dims => out_dims; add_self_loops=false)) ==
+              "SGConv($in_dims => $out_dims, add_self_loops=false)"
+        @test sprint(show, SGConv(in_dims => out_dims; use_edge_weight=true)) ==
+              "SGConv($in_dims => $out_dims, use_edge_weight=true)"
+        @test sprint(show, SGConv(in_dims => out_dims, 3; use_bias=false, add_self_loops=false, use_edge_weight=true)) ==
+              "SGConv($in_dims => $out_dims, 3, use_bias=false, add_self_loops=false, use_edge_weight=true)"
     end
 
     @testset "GatedGraphConv" begin
