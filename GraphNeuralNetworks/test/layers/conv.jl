@@ -631,6 +631,62 @@ end
     end
 end
 
+@testitem "TAGConv values" setup=[TolSnippet, TestModule] begin
+    using .TestModule
+    # https://github.com/JuliaGraphs/GraphNeuralNetworks.jl/issues/752 :
+    # y = Σ_{k=0}^K Θ_k Âᵏ x + b, with one weight matrix per hop
+    # Isolated testitems do not have LinearAlgebra, so the normalized adjacency and
+    # its powers are written with broadcasting and matrix products (see also DConv).
+    g = GNNGraph([1, 2, 2, 3, 3, 4, 1], [2, 1, 3, 2, 4, 3, 3])
+    x = randn(3, g.num_nodes)
+    w = 0.5 .+ rand(g.num_edges)
+    function Â(g, w = ones(g.num_edges); self_loops = true)
+        s, t = edge_index(g)
+        A = zeros(g.num_nodes, g.num_nodes)
+        for (i, j, wij) in zip(s, t, w)
+            A[i, j] += wij
+        end
+        if self_loops
+            for i in 1:g.num_nodes
+                A[i, i] += 1
+            end
+        end
+        d = vec(sum(A; dims = 1))   # in-degree
+        # `s .* A .* reshape(s, 1, :)` is `Diagonal(s) * A * Diagonal(s)`, without LinearAlgebra
+        s = 1 ./ sqrt.(d)
+        return s .* A .* reshape(s, 1, :)
+    end
+    function matpow(A, k)
+        n = size(A, 1)
+        P = zeros(eltype(A), n, n)
+        for i in 1:n
+            P[i, i] = one(eltype(A))
+        end
+        for _ in 1:k
+            P = P * A
+        end
+        return P
+    end
+    # features are columns and `A[i, j]` is the edge `i → j`, so Âᵏ x in the paper's notation
+    # (rows of x aggregated over the in-neighbors) is `x * Âᵏ` here
+    dense(l, A, x) = sum(l.weight[:, :, k + 1] * x * matpow(A, k) for k in 0:(l.k)) .+ l.bias
+    for k in (1, 2, 3)
+        l = Flux.f64(TAGConv(3 => 2, k))
+        @test size(l.weight) == (2, 3, k + 1)
+        l.bias .= randn(2)
+        @test l(g, x) ≈ dense(l, Â(g), x)
+        lw = Flux.f64(TAGConv(3 => 2, k; use_edge_weight = true))
+        @test lw(set_edge_weight(g, w), x) ≈ dense(lw, Â(g, w), x)
+        @test lw(g, x, w) ≈ dense(lw, Â(g, w), x)
+        l0 = Flux.f64(TAGConv(3 => 2, k; add_self_loops = false))
+        @test l0(g, x) ≈ dense(l0, Â(g; self_loops = false), x)
+        # the hop-0 term is the plain linear map
+        l.weight[:, :, 2:end] .= 0
+        @test l(g, x) ≈ l.weight[:, :, 1] * x .+ l.bias
+    end
+    @test sprint(show, TAGConv(3 => 2, 2)) == "TAGConv(3 => 2, 2)"
+end
+
 @testitem "TAGConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
     using .TestModule
     k = 2
