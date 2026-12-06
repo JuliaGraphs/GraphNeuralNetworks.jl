@@ -122,6 +122,26 @@ end
 
 (t::TopKPool)(x::AbstractArray) = topk_pool(t, x)
 
+@doc raw"""
+    WeightAndSumPool(dense_layer)
+
+    WeightAndSum sum pooling layer. Compute the weights for each node and perform a weighted sum.
+"""
+
+struct WeightAndSumPool{D} <: GNNLayer
+    dense_layer::D
+end
+
+Flux.@layer WeightAndSumPool
+
+function WeightAndSumPool(in_feats::Int)
+    dense_layer = Dense(in_feats, 1, sigmoid; bias = true)
+    return WeightAndSumPool(dense_layer)
+end
+
+(l::WeightAndSumPool)(g::GNNGraph, x::AbstractArray) = GNNlib.weight_and_sum_pool(l, g, x)
+
+(l::WeightAndSumPool)(g::GNNGraph) = GNNGraph(g, gdata = l(g, node_features(g)))
 
 @doc raw"""
     Set2Set(n_in, n_iters, n_layers = 1)
