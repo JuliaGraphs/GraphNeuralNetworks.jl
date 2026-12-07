@@ -145,25 +145,26 @@ end
 
 to_dense(A::AbstractSparseMatrix, x...; kws...) = to_dense(collect(A), x...; kws...)
 
-function to_dense(A::ADJMAT_T, T = nothing; dir = :out, num_nodes = nothing,
-                  weighted = true)
+to_dense(A::ADJMAT_T, ::Nothing = nothing; kws...) = to_dense(A, eltype(A); kws...)
+
+function to_dense(A::ADJMAT_T, ::Type{T_in}; dir = :out, num_nodes = nothing,
+                  weighted = true) where {T_in}
     @assert dir ∈ [:out, :in]
-    T = T === nothing ? eltype(A) : T
-    T = _graph_scalar_eltype(T)
+    T = _graph_scalar_eltype(T_in)
     num_nodes = size(A, 1)
     @assert num_nodes == size(A, 2)
     # @assert all(x -> (x == 1) || (x == 0), A)
     num_edges = numnonzeros(A)
-    if dir == :in
-        A = A'
-    end
-    if T != eltype(A)
-        A = T.(A)
-    end
     if !weighted
-        A = binarize(A, T)
+        A_out = binarize(dir == :in ? permutedims(A) : A, T)
+    elseif dir == :in
+        A_out = T === eltype(A) ? permutedims(A) : T.(permutedims(A))
+    elseif T !== eltype(A)
+        A_out = T.(A)
+    else
+        A_out = A isa DenseMatrix ? A : collect(A)
     end
-    return A, num_nodes, num_edges
+    return A_out, num_nodes, num_edges
 end
 
 function to_dense(adj_list::ADJLIST_T, T = nothing; dir = :out, num_nodes = nothing,
@@ -246,23 +247,29 @@ function to_sparse(adj_list::ADJLIST_T, T = nothing; dir = :out, num_nodes = not
     return to_sparse(coo; num_nodes)
 end
 
-function to_sparse(coo::COO_T, T = nothing; dir = :out, num_nodes = nothing,
-                   weighted = true)
+to_sparse(coo::COO_T, ::Nothing = nothing; kws...) = to_sparse(coo, _default_coo_eltype(coo); kws...)
+
+@inline function _default_coo_eltype((s, t, eweight)::COO_T)
+    return eweight === nothing ? eltype(s) : eltype(eweight)
+end
+
+function to_sparse(coo::COO_T, ::Type{T_in}; dir = :out, num_nodes = nothing,
+                   weighted = true) where {T_in}
     s, t, eweight = coo
     _check_index_eltype(eltype(s))
     _check_index_eltype(eltype(t))
-    T = T === nothing ? (eweight === nothing ? eltype(s) : eltype(eweight)) : T
-    T = _graph_scalar_eltype(T)
+    T = _graph_scalar_eltype(T_in)
 
     if eweight === nothing || !weighted
-        eweight = fill!(similar(s, T), 1)
+        ew = fill!(similar(s, T), 1)
+    elseif eltype(eweight) !== T
+        ew = T.(eweight)
+    else
+        ew = eweight
     end
 
     num_nodes::Int = isnothing(num_nodes) ? max(maximum(s), maximum(t)) : num_nodes
-    A = sparse(s, t, eweight, num_nodes, num_nodes)
+    A = sparse(s, t, ew, num_nodes, num_nodes)
     num_edges::Int = nnz(A)
-    if eltype(A) != T
-        A = T.(A)
-    end
     return A, num_nodes, num_edges
 end

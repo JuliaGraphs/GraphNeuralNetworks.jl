@@ -744,7 +744,8 @@ function d_conv(l, g::GNNGraph, x::AbstractMatrix)
     Tb = x   # backward diffusion power (D_I⁻¹ Wᵀ)ᵏ x
     gt, inv_out, inv_in = ignore_derivatives() do
         s, t = edge_index(g)
-        gt = GNNGraph(t, s, get_edge_weight(g); num_nodes = g.num_nodes)
+        gt = GNNGraph((t, s, get_edge_weight(g)), g.num_nodes, g.num_edges, g.num_graphs,
+                      g.graph_indicator, g.ndata, g.edata, g.gdata)
         (gt, _safe_inv.(degree(g, eltype(x); dir = :out)), _safe_inv.(degree(g, eltype(x); dir = :in)))
     end
     h = l.weights[1, 1, :, :] * x .+ l.weights[2, 1, :, :] * x   # k = 0 (self term)
