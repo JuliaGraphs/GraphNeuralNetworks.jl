@@ -1,7 +1,7 @@
 name = "GraphNeuralNetworks"
 uuid = "cffab07f-9bc2-4db1-8861-388f63bf7694"
-authors = ["Carlo Lucibello and contributors"]
 version = "1.2.0-DEV"
+authors = ["Carlo Lucibello and contributors"]
 
 [workspace]
 projects = ["test", "docs"]
@@ -19,6 +19,10 @@ NNlib = "872c559c-99b0-510c-b3b7-b6c96a88d5cd"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
+[sources]
+GNNGraphs = {path = "../GNNGraphs"}
+GNNlib = {path = "../GNNlib"}
 
 [compat]
 ChainRulesCore = "1"
