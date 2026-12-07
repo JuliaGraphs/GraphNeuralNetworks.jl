@@ -87,3 +87,25 @@ end
         # test_gradients(l, g, g.x, rtol = 1e-4, atol=1e-4)
     end
 end
+
+@testitem "WeightAndSumPool" setup=[TestModule] begin
+    using .TestModule
+    @testset "WeightAndSumPool $GRAPH_T" for GRAPH_T in GRAPH_TYPES
+        n = 10
+        chin = 6
+        ng = 3
+
+        p = WeightAndSumPool(chin)
+
+        @test length(Flux.trainables(p)) == 2
+
+        g = Flux.batch([GNNGraph(random_regular_graph(n, 4),
+                                    ndata = rand(Float32, chin, n),
+                                    graph_type = GRAPH_T)
+                        for i in 1:ng])
+
+        @test size(p(g, g.x)) == (chin, ng)
+
+        test_gradients(p, g, g.x, rtol = 1e-5)
+    end
+end
