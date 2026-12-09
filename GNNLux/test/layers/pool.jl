@@ -23,6 +23,18 @@
             l = GlobalAttentionPool(fgate, ffeat)
     
             test_lux_layer(rng, l, g, g.ndata.x, sizey=(chout,ng), container=true)
+
+            @testset "child state updates" begin
+                l = GlobalAttentionPool(
+                    Dense(chin => 1),
+                    Chain(Dense(chin => chout), BatchNorm(chout)),
+                )
+                ps, st = LuxCore.setup(rng, l)
+                _, st_new = l(g, g.ndata.x, ps, st)
+
+                @test st_new.ffeat.layer_2.running_mean !=
+                      st.ffeat.layer_2.running_mean
+            end
         end
 
         @testset "TopKPool" begin
