@@ -1,7 +1,7 @@
 name = "GraphNeuralNetworks"
 uuid = "cffab07f-9bc2-4db1-8861-388f63bf7694"
-authors = ["Carlo Lucibello and contributors"]
 version = "1.2.0-DEV"
+authors = ["Carlo Lucibello and contributors"]
 
 [workspace]
 projects = ["test", "docs"]
@@ -11,6 +11,7 @@ ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
 ConcreteStructs = "2569d6c7-a4a2-43d3-a901-331e8e4be471"
 Flux = "587475ba-b771-5e3f-ad9e-33799f191a9c"
 GNNGraphs = "aed8fd31-079b-4b5a-b342-a13352159b8c"
+GNNLux = "e8545f4d-a905-48ac-a8c4-ca114b98986d"
 GNNlib = "a6a84749-d869-43f8-aacc-be26a1996e48"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MLUtils = "f1d291b0-491e-4a28-83b9-f70985020b54"
@@ -25,6 +26,7 @@ ChainRulesCore = "1"
 ConcreteStructs = "0.2.3"
 Flux = "0.16.0"
 GNNGraphs = "1.7"
+GNNLux = "0.3.1"
 GNNlib = "1.5"
 LinearAlgebra = "1"
 MLUtils = "0.4"
