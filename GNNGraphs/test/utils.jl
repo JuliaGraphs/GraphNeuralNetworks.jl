@@ -102,10 +102,66 @@ end
         x0 = ones(Int, 10)
         x, ncolors, niters = color_refinement(g, x0)
         @test ncolors == 9
-        @test niters == 2
-        @test x == [6, 7, 8, 9, 10, 11, 12, 6, 13, 14]
-        
+        @test niters == 3
+        @test x == [1, 2, 3, 4, 5, 6, 7, 1, 8, 9]
+        @test x0 == ones(Int, 10)
+
         x2, _, _ = color_refinement(g)
         @test x2 == x
+
+        # Path graphs requiring >= 3 refinement steps
+        for n in (5, 7, 9, 11)
+            s = vcat(1:(n - 1), 2:n)
+            t = vcat(2:n, 1:(n - 1))
+            gp = GNNGraph(s, t; graph_type = GRAPH_T)
+            xp, ncp, nip = color_refinement(gp)
+            expected_colors = cld(n, 2)
+            @test ncp == expected_colors
+            @test nip == expected_colors
+            @test xp == vcat(1:expected_colors, (expected_colors - 1):-1:1)
+        end
+
+        # Directed path graph: 1 -> 2 -> 3 -> 4 -> 5
+        gd = GNNGraph(1:4, 2:5; graph_type = GRAPH_T)
+        xd, ncd, nid = color_refinement(gd)
+        @test ncd == 5
+        @test nid == 5
+        @test xd == [1, 2, 3, 4, 5]
+
+        # Weighted graph should use unweighted topology for chunking
+        gw = GNNGraph([1, 2, 2, 3], [2, 1, 3, 2], Float32[0.5, 0.5, 2.0, 2.0]; graph_type = GRAPH_T)
+        xw, ncw, niw = color_refinement(gw)
+        @test ncw == 2
+        @test niw == 2
+        @test xw == [1, 2, 1]
+
+        # Graph with isolated nodes and 0-edge graph
+        gi = GNNGraph([1, 2], [2, 1]; num_nodes = 4, graph_type = GRAPH_T)
+        xi, nci, nii = color_refinement(gi)
+        @test nci == 2
+        @test nii == 2
+        @test xi == [1, 1, 2, 2]
+
+        g_no_edges = GNNGraph(Int[], Int[]; num_nodes = 4, graph_type = GRAPH_T)
+        xne, ncne, nine = color_refinement(g_no_edges)
+        @test ncne == 1
+        @test nine == 1
+        @test xne == [1, 1, 1, 1]
+
+        # Empty graph (0 nodes)
+        g_empty = GNNGraph(Int[], Int[]; num_nodes = 0, graph_type = GRAPH_T)
+        xe, nce, nie = color_refinement(g_empty)
+        @test isempty(xe)
+        @test nce == 0
+        @test nie == 0
     end
+
+    # Custom / non-canonical x0 is not mutated and converges without extra iterations
+    g_k3 = GNNGraph([1, 2, 2, 3, 3, 1], [2, 1, 3, 2, 1, 3])
+    x0_custom = Int32[10, 20, 10]
+    xc, ncc, nic = color_refinement(g_k3, x0_custom)
+    @test x0_custom == Int32[10, 20, 10]
+    @test ncc == 2
+    @test nic == 1
+    @test xc == [1, 2, 1]
 end
