@@ -374,24 +374,32 @@ color_refinement(g::GNNGraph) = color_refinement(g, ones(Int, g.num_nodes))
 
 function color_refinement(g::GNNGraph, x0::AbstractVector{<:Integer})
     @assert length(x0) == g.num_nodes
+    g.num_nodes == 0 && return Int[], 0, 0
+
     s, t = edge_index(g)
     t, s = sort_edge_index(t, s) # sort by target
-    degs = degree(g, dir=:in)
-    x = x0 
+    degs = degree(g, Int; dir = :in, edge_weight = false)
 
-    hashmap = Dict{UInt64, Int}()
-    x′ = zeros(Int, length(x0))
-    niters = 0    
+    x = collect(Int, x0)
+    x′ = similar(x)
+    hashmap = Dict{Tuple{Int, Vector{Int}}, Int}()
+    num_colors = length(unique(x))
+    niters = 0
     while true
-        xneigs = chunk(x[s], size=degs)
+        empty!(hashmap)
+        xneigs = chunk(x[s], size = degs)
         for (i, (xi, xineigs)) in enumerate(zip(x, xneigs))
-            idx = hash((xi, sort(xineigs)))
-            x′[i] = get!(hashmap, idx, length(hashmap) + 1)
+            key = (xi, sort(xineigs))
+            x′[i] = get!(hashmap, key, length(hashmap) + 1)
         end
         niters += 1
-        x == x′ && break
-        x = x′
+        new_num_colors = length(hashmap)
+        if new_num_colors == num_colors
+            x = x′
+            break
+        end
+        num_colors = new_num_colors
+        x, x′ = x′, x
     end
-    num_colors = length(union(x))
     return x, num_colors, niters
 end
