@@ -499,6 +499,15 @@ end
     @test l(g, (xj, xi)) ≈ agnn_ref(add_self_loops(g), xj, xi, 2.0f0)
     l = AGNNConv(init_beta = 2.0f0, add_self_loops = false)
     @test l(g, (xj, xi)) ≈ agnn_ref(g, xj, xi, 2.0f0)
+
+    # all-zero features must not give NaN (#780)
+    g = GNNGraph([1, 2, 2, 3], [2, 1, 3, 2])
+    x = Float32[0 1 2; 0 3 4]
+    for l in (AGNNConv(), AGNNConv(add_self_loops = false))
+        @test !any(isnan, l(g, x))
+        @test !any(isnan, Flux.gradient(x -> sum(l(g, x)), x)[1])
+    end
+    @test !any(isnan, AGNNConv(add_self_loops = false)(g, (x, x .+ 1)))
 end
 
 @testitem "AGNNConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
