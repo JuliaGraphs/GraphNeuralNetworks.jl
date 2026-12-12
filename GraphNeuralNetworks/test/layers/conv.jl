@@ -709,6 +709,156 @@ end
 end
 
 
+@testitem "GPSConv" setup=[TolSnippet, TestModule] begin
+    using .TestModule
+    using GraphNeuralNetworks: GNNlib
+    ein = 2
+    nheads = 3
+
+    @testset "forward formula" begin
+        # simple stand-ins for the sub-layers, to check the order of
+        # residual connections, dropout and normalizations
+        g = TEST_GRAPHS[1]
+        x = g.x
+        # distinct nonlinear norms, so that misplaced norms change the result
+        blocks = (conv = (g, x) -> 2 .* x,
+                  attn = x -> 3 .* x,
+                  dropout = x -> 2 .* x,
+                  norm1 = x -> x .^ 2 .+ 1,
+                  norm2 = x -> x .^ 3 .+ 2,
+                  norm3 = x -> x .^ 2 .+ 3,
+                  mlp = x -> 5 .* x)
+        # h_local = (2*2x + x)^2 + 1, h_attn = (2*3x + x)^3 + 2
+        h = 25 .* x .^ 2 .+ 343 .* x .^ 3 .+ 3
+        # out = (h + 5h)^2 + 3
+        @test GNNlib.gps_conv(blocks, g, x) ≈ 36 .* h .^ 2 .+ 3
+    end
+
+    @testset "attention within each graph" begin
+        # zero query/key projections give uniform attention weights and identity
+        # value/output projections return the inputs, so each node gets the mean
+        # of the features of the nodes of its own graph
+        ch = 4
+        attn = Flux.Attention(ch; nheads = 2, bias = false)
+        attn.q_proj.weight .= 0
+        attn.k_proj.weight .= 0
+        id = Float32.((1:ch) .== (1:ch)')
+        attn.v_proj.weight .= id
+        attn.out_proj.weight .= id
+        g1 = rand_graph(5, 10)
+        g2 = GNNGraph(Int[], Int[]; num_nodes = 1)
+        g3 = rand_graph(3, 4)
+        gb = batch([g1, g2, g3])
+        x = rand(Float32, ch, gb.num_nodes)
+        y = GNNlib.gps_global_attention(attn, gb, x)
+        gi = graph_indicator(gb)
+        expected = similar(x)
+        for k in 1:3
+            idx = findall(==(k), gi)
+            expected[:, idx] .= mean(x[:, idx], dims = 2)
+        end
+        @test y ≈ expected
+    end
+
+    @testset "basic" begin
+        # norm = nothing: BatchNorm uses batch statistics in train mode,
+        # which the finite-difference gradient check cannot handle
+        l = GPSConv(D_IN, GCNConv(D_IN => D_IN); nheads, norm = nothing)
+        for g in TEST_GRAPHS
+            @test size(l(g, g.x)) == (D_IN, g.num_nodes)
+            test_gradients(l, g, g.x, rtol = RTOL_LOW)
+        end
+    end
+
+    @testset "edge features" begin
+        conv = GATv2Conv((D_IN, ein) => D_IN, add_self_loops = false)
+        l = GPSConv(D_IN, conv; nheads, norm = nothing)
+        for g in TEST_GRAPHS
+            g = GNNGraph(g, edata = rand(Float32, ein, g.num_edges))
+            @test size(l(g, g.x, g.e)) == (D_IN, g.num_nodes)
+            test_gradients(l, g, g.x, g.e, rtol = RTOL_LOW)
+            @test l(g).x ≈ l(g, g.x, g.e)
+        end
+    end
+
+    @testset "batch norm" begin
+        # several features per head, BatchNorm with frozen statistics
+        g = rand_graph(5, 10, ndata = rand(Float32, 6, 5))
+        l = GPSConv(6, GCNConv(6 => 6); nheads = 2)
+        y = Flux.trainmode!(l)(g, g.x)
+        @test size(y) == (6, g.num_nodes)
+        @test all(isfinite, y)
+        Flux.testmode!(l)
+        @test all(isfinite, l(g, g.x))
+        test_gradients(l, g, g.x; rtol = RTOL_LOW,
+                       loss = (f, g, x) -> sum(sin.(f(g, x)) .* reshape(1:length(x), size(x))))
+    end
+
+    @testset "dropout" begin
+        g = rand_graph(20, 60, ndata = rand(Float32, 16, 20))
+        # each dropout setting on its own, then both
+        for (p, p_attn) in ((0.5, 0.0), (0.0, 0.5), (0.5, 0.5))
+            l = GPSConv(16, GCNConv(16 => 16); nheads = 2, dropout = p,
+                        attn_dropout = p_attn, norm = nothing)
+            Flux.trainmode!(l)
+            y1, y2 = l(g, g.x), l(g, g.x)
+            @test all(isfinite, y1) && all(isfinite, y2)
+            @test y1 != y2
+            Flux.testmode!(l)
+            y1, y2 = l(g, g.x), l(g, g.x)
+            @test all(isfinite, y1) && all(isfinite, y2)
+            @test y1 == y2
+        end
+    end
+
+    @testset "batched graphs" begin
+        # in a batch, nodes attend only to the nodes of their own graph
+        l = GPSConv(D_IN, GCNConv(D_IN => D_IN); nheads, norm = nothing)
+        g1 = rand_graph(5, 10, ndata = rand(Float32, D_IN, 5))
+        g2 = GNNGraph(Int[], Int[]; num_nodes = 1, ndata = rand(Float32, D_IN, 1))
+        g3 = rand_graph(4, 8, ndata = rand(Float32, D_IN, 4))
+        gb = batch([g1, g2, g3])
+        @test l(gb, gb.x) ≈ hcat(l(g1, g1.x), l(g2, g2.x), l(g3, g3.x))
+        test_gradients(l, gb, gb.x, rtol = RTOL_LOW)
+    end
+
+    @testset "GNNGraph input" begin
+        l = GPSConv(D_IN, GCNConv(D_IN => D_IN); nheads, norm = nothing)
+        g = TEST_GRAPHS[1]
+        @test l(g).x ≈ l(g, g.x)
+    end
+
+    @testset "constructor and input checks" begin
+        conv = GCNConv(D_IN => D_IN)
+        @test_throws ArgumentError GPSConv(D_IN, conv; nheads = 2)
+        @test_throws ArgumentError GPSConv(D_IN, conv; nheads = 0)
+        @test_throws ArgumentError GPSConv(D_IN, conv; nheads = -1)
+        @test_throws ArgumentError GPSConv(D_IN, conv; mlp_ratio = 0)
+        @test_throws ArgumentError GPSConv(0, conv)
+        l = GPSConv(D_IN, conv)
+        @test occursin("GPSConv", sprint(show, l))
+        # the local conv must preserve the feature dimension
+        l = GPSConv(D_IN, GCNConv(D_IN => 1); norm = nothing)
+        g = TEST_GRAPHS[1]
+        @test_throws DimensionMismatch l(g, g.x)
+    end
+end
+
+@testitem "GPSConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
+    using .TestModule
+    l = GPSConv(D_IN, GCNConv(D_IN => D_IN); nheads = 3, norm = nothing)
+    for g in TEST_GRAPHS
+        g.graph isa AbstractSparseMatrix && continue
+        @test size(l(g, g.x)) == (D_IN, g.num_nodes)
+        test_gradients(l, g, g.x, rtol = RTOL_LOW, test_gpu = true)
+    end
+    # batch of graphs of different sizes, exercising the attention mask
+    g1 = rand_graph(5, 10, ndata = rand(Float32, D_IN, 5))
+    g2 = GNNGraph(Int[], Int[]; num_nodes = 1, ndata = rand(Float32, D_IN, 1))
+    gb = batch([g1, g2])
+    test_gradients(l, gb, gb.x, rtol = RTOL_LOW, test_gpu = true)
+end
+
 @testitem "DConv" setup=[TolSnippet, TestModule] begin
     using .TestModule
     K = [1, 2, 3] # for different number of hops
