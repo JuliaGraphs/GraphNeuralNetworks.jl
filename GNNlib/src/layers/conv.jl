@@ -755,3 +755,22 @@ function d_conv(l, g::GNNGraph, x::AbstractMatrix)
     end
     return h .+ l.bias
 end
+
+######################## SpatialConv ######################################
+
+function spatial_conv(l, g::GNNGraph, x::AbstractMatrix, pos::AbstractMatrix)
+    check_num_nodes(g, (x, pos))
+    if l.add_self_loops
+        g = add_self_loops(g)
+    end
+    message = Fix1(spatial_conv_message, l)
+    m = propagate(message, g, +, xi = (; pos), xj = (; x, pos))
+    return l.dense_out(m)
+end
+
+function spatial_conv_message(l, xi, xj, e)
+    nin, nedges = size(xj.x)
+    w = l.dense_pos(xj.pos .- xi.pos)          # (nin * K, nedges)
+    m = reshape(w, (nin, l.K, nedges)) .* reshape(xj.x, (nin, 1, nedges))
+    return reshape(m, (nin * l.K, nedges))
+end

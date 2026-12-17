@@ -43,6 +43,7 @@ export AGNNConv,
        ResGatedGraphConv,
        SAGEConv,
        SGConv,
+       SpatialConv,
        TAGConv,
        TransformerConv
 
