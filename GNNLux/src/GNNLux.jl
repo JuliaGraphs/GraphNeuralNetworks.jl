@@ -54,5 +54,8 @@ export GlobalPool,
        GlobalAttentionPool,
        TopKPool
 
+include("layers/norm.jl")
+export PairNorm
+
 end #module
  
