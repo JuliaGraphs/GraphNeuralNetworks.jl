@@ -1670,3 +1670,88 @@ end
 function Base.show(io::IO, l::DConv)
     print(io, "DConv($(l.in) => $(l.out), $(l.k))")
 end
+
+@doc raw"""
+    SpatialConv((in, pdim) => out, σ=identity; K=1, add_self_loops=true, bias=true, init=glorot_uniform)
+
+Spatial graph convolution layer from the paper [Spatial Graph Convolutional Networks](https://arxiv.org/abs/1909.05310),
+for graphs whose nodes have a position in space, such as the atoms of a molecule or the pixels of an image.
+
+Each of the `K` filters weighs the features of the neighbors according to their position relative to the node:
+```math
+\bar{\mathbf{x}}^k_i = \sum_{j\in N(i)} \mathrm{ReLU}\left(U_k (\mathbf{p}_j - \mathbf{p}_i) + \mathbf{b}_k\right) \odot \mathbf{x}_j
+```
+The results are then concatenated and transformed:
+```math
+\mathbf{x}'_i = \sigma\left(W \left[\bar{\mathbf{x}}^1_i \,\Vert\, \dots \,\Vert\, \bar{\mathbf{x}}^K_i\right] + \mathbf{b}\right)
+```
+where ``\mathbf{p}_i`` is the position of node ``i`` and ``U_k, \mathbf{b}_k, W, \mathbf{b}`` are learnable parameters.
+
+The output doesn't change if all the positions are translated by the same vector, but it does if they are rotated.
+With enough filters, the layer can express any convolution on a regular grid.
+
+# Arguments
+
+- `in`: Number of input node features.
+- `pdim`: Number of spatial dimensions of the node positions.
+- `out`: Number of output features.
+- `σ`: Activation function. Default `identity`.
+- `K`: Number of filters. Default `1`.
+- `add_self_loops`: Add self loops to the graph before performing the convolution,
+  so that the features of node ``i`` are included in its sum. Default `true`.
+- `bias`: Add the learnable bias ``\mathbf{b}`` to the output. Default `true`.
+- `init`: Weights' initializer. Default `glorot_uniform`.
+
+# Forward
+
+    (::SpatialConv)(g::GNNGraph, x, pos) -> AbstractMatrix
+
+Takes as input a graph `g`, a node feature matrix `x` of size `(in, num_nodes)` and
+a matrix `pos` of node positions of size `(pdim, num_nodes)`.
+Returns a node feature matrix of size `(out, num_nodes)`.
+
+# Examples
+
+```jldoctest
+julia> using Flux, GraphNeuralNetworks
+
+julia> pos = rand(Float32, 2, 100);   # 100 points in the plane
+
+julia> g = knn_graph(pos, 5);         # connect each point to its 5 nearest neighbors
+
+julia> x = rand(Float32, 3, 100);
+
+julia> l = SpatialConv((3, 2) => 16, relu; K = 8);
+
+julia> size(l(g, x, pos))
+(16, 100)
+```
+"""
+struct SpatialConv{DP, DO} <: GNNLayer
+    dense_pos::DP
+    dense_out::DO
+    ch::Pair{NTuple{2, Int}, Int}
+    K::Int
+    add_self_loops::Bool
+end
+
+Flux.@layer SpatialConv
+
+function SpatialConv(ch::Pair{NTuple{2, Int}, Int}, σ = identity;
+        K::Int = 1, add_self_loops::Bool = true,
+        bias::Bool = true, init = glorot_uniform)
+    (nin, pdim), out = ch
+    # The filters' bias starts from `init`, not from zero: it is the only term left in a self loop,
+    # where the relative position is zero.
+    dense_pos = Dense(pdim => nin * K, relu; init, bias = vec(init(nin * K, 1)))
+    dense_out = Dense(nin * K => out, σ; init, bias)
+    return SpatialConv(dense_pos, dense_out, ch, K, add_self_loops)
+end
+
+(l::SpatialConv)(g::GNNGraph, x, pos) = GNNlib.spatial_conv(l, g, x, pos)
+
+function Base.show(io::IO, l::SpatialConv)
+    print(io, "SpatialConv(", l.ch)
+    l.dense_out.σ == identity || print(io, ", ", l.dense_out.σ)
+    print(io, ", K=", l.K, ")")
+end

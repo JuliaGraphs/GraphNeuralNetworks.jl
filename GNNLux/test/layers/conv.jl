@@ -112,6 +112,25 @@ end
         test_lux_layer(rng, l, g, x, outputsize=(out_dims,))
     end
 
+    @testset "SpatialConv" begin
+        pos = randn(rng, Float32, 2, g.num_nodes)
+        l = SpatialConv((in_dims, 2) => out_dims, tanh; K = 3)
+        test_lux_layer(rng, l, g, x; outputsize = (out_dims,), e = pos, container = true)
+
+        l = SpatialConv((in_dims, 2) => out_dims; K = 3, init_weight = ones32, use_bias = false)
+        ps, st = LuxCore.setup(rng, l)
+        @test all(==(1), ps.dense_pos.weight)
+        @test all(==(1), ps.dense_pos.bias)
+        @test all(==(1), ps.dense_out.weight)
+        @test !haskey(ps.dense_out, :bias)
+        # with all weights equal to 1, every output is K times the sum of the weighted features
+        # of the neighbors and of the node itself
+        s, t = edge_index(add_self_loops(g))
+        w = max.(0, sum(pos[:, s] .- pos[:, t], dims = 1) .+ 1)
+        y, _ = l(g, x, pos, ps, st)
+        @test y[1, :] ≈ [3 * sum(w[:, t .== i] .* x[:, s[t .== i]]) for i in 1:(g.num_nodes)]
+    end
+
     @testset "GatedGraphConv" begin
         l = GatedGraphConv(in_dims, 3)
         test_lux_layer(rng, l, g, x, outputsize=(in_dims,))

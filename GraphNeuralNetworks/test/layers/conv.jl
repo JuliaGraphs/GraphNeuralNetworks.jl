@@ -771,3 +771,101 @@ end
         test_gradients(l, g, g.x, rtol = RTOL_HIGH, test_gpu = true)
     end   
 end
+
+@testitem "SpatialConv" setup=[TolSnippet, TestModule] begin
+    using .TestModule
+
+    # plain Julia reference, independent of the message passing in GNNlib
+    function spatialconv_reference(l, g, x, pos)
+        (nin, _), out = l.ch
+        U, b = l.dense_pos.weight, l.dense_pos.bias
+        h = zeros(eltype(x), nin, l.K, g.num_nodes)
+        edges = collect(zip(edge_index(g)...))
+        l.add_self_loops && append!(edges, [(i, i) for i in 1:(g.num_nodes)])
+        for (j, i) in edges, k in 1:(l.K), c in 1:nin
+            r = (k - 1) * nin + c
+            h[c, k, i] += max(0, sum(U[r, :] .* (pos[:, j] .- pos[:, i])) + b[r]) * x[c, j]
+        end
+        return l.dense_out.σ.(l.dense_out.weight * reshape(h, nin * l.K, :) .+
+                              l.dense_out.bias)
+    end
+
+    pdim, K = 2, 3
+
+    @testset "matches reference, add_self_loops = $add_self_loops" for add_self_loops in (true, false)
+        l = SpatialConv((D_IN, pdim) => D_OUT, tanh; K, add_self_loops)
+        for g in TEST_GRAPHS
+            pos = randn(Float32, pdim, g.num_nodes)
+            y = l(g, g.x, pos)
+            @test size(y) == (D_OUT, g.num_nodes)
+            @test y ≈ spatialconv_reference(l, g, g.x, pos)
+        end
+    end
+
+    @testset "equals a convolution on a regular grid" begin
+        # On a 1d grid, with neighbors at relative positions -1, 0, 1, the three filters
+        # relu(p), relu(-p) and relu(1) pick out the right neighbor, the left one, and the sum of all.
+        w = Float32[2, -3, 5]      # weights of the left neighbor, the node, the right neighbor
+        l = SpatialConv((1, 1) => 1; K = 3, bias = false)
+        l.dense_pos.weight .= Float32[1; -1; 0;;]
+        l.dense_pos.bias .= Float32[0, 0, 1]
+        l.dense_out.weight .= Float32[w[3]-w[2] w[1]-w[2] w[2]]
+        n = 6
+        g = GNNGraph([1:(n - 1); 2:n], [2:n; 1:(n - 1)])
+        x = randn(Float32, 1, n)
+        # Flux flips the kernel
+        conv = Flux.Conv(reshape(reverse(w), 3, 1, 1), false; pad = 1)
+        @test vec(l(g, x, Float32.((1:n)'))) ≈ vec(conv(reshape(x, n, 1, 1)))
+    end
+
+    @testset "invariant to translations" begin
+        l = SpatialConv((D_IN, pdim) => D_OUT; K)
+        g = TEST_GRAPHS[1]
+        pos = randn(Float32, pdim, g.num_nodes)
+        @test l(g, g.x, pos .+ Float32[2, -1]) ≈ l(g, g.x, pos)
+    end
+
+    @testset "batched graphs, graphs without edges or nodes" begin
+        l = SpatialConv((D_IN, pdim) => D_OUT; K)
+        g1 = rand_graph(5, 10, ndata = (
+            x = rand(Float32, D_IN, 5), pos = rand(Float32, pdim, 5)))
+        g2 = GNNGraph(Int[], Int[]; num_nodes = 2,
+            ndata = (x = rand(Float32, D_IN, 2), pos = rand(Float32, pdim, 2)))
+        g = Flux.batch([g1, g2])
+        @test l(g, g.x, g.pos) ≈ hcat(l(g1, g1.x, g1.pos), l(g2, g2.x, g2.pos))
+        l = SpatialConv((D_IN, pdim) => D_OUT; K, add_self_loops = false)
+        @test l(g2, g2.x, g2.pos) == repeat(l.dense_out.bias, 1, 2)
+        g0 = GNNGraph(Int[], Int[]; num_nodes = 0)
+        @test size(l(g0, zeros(Float32, D_IN, 0), zeros(Float32, pdim, 0))) == (D_OUT, 0)
+    end
+
+    @testset "gradients" begin
+        l = SpatialConv((D_IN, pdim) => D_OUT, tanh; K)
+        for g in TEST_GRAPHS
+            pos = randn(Float32, pdim, g.num_nodes)
+            test_gradients(l, g, g.x, pos, rtol = 1e-3, atol = 1e-4)
+        end
+    end
+
+    @testset "constructor and show" begin
+        l = SpatialConv((D_IN, pdim) => D_OUT, relu; K, init = Flux.ones32)
+        @test all(==(1), l.dense_pos.weight)
+        @test all(==(1), l.dense_pos.bias)
+        @test all(==(1), l.dense_out.weight)
+        @test length(Flux.trainables(l)) == 4
+        @test length(Flux.trainables(SpatialConv((D_IN, pdim) => D_OUT; bias = false))) == 3
+        @test sprint(show, l) == "SpatialConv((3, 2) => 5, relu, K=3)"
+        # a self loop is not ignored by the freshly initialized filters
+        @test !iszero(SpatialConv((D_IN, pdim) => D_OUT; K).dense_pos.bias)
+    end
+end
+
+@testitem "SpatialConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
+    using .TestModule
+    l = SpatialConv((D_IN, 2) => D_OUT, tanh; K = 3)
+    for g in TEST_GRAPHS
+        g.graph isa AbstractSparseMatrix && continue
+        pos = randn(Float32, 2, g.num_nodes)
+        test_gradients(l, g, g.x, pos, rtol = 1e-3, atol = 1e-4, test_gpu = true)
+    end
+end
