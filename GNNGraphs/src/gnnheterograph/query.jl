@@ -50,7 +50,8 @@ given `edge_type`.
 - `T`: Element type of the returned vector. If `nothing`, is
        chosen based on the graph type. Default `nothing`.
 - `dir`: For `dir = :out` the degree of a node is counted based on the outgoing edges.
-         For `dir = :in`, the ingoing edges are used. If `dir = :both` we have the sum of the two.
+         For `dir = :in`, the ingoing edges are used. If `dir = :both` we have the sum of the two
+         (only supported when source and target node types match).
          Default `dir = :out`.
 
 """
@@ -62,7 +63,11 @@ function Graphs.degree(g::GNNHeteroGraph, edge::EType,
 
     T = isnothing(T) ? eltype(s) : T
 
-    n_type = dir == :in ? g.ntypes[2] : g.ntypes[1]
+    if dir == :both && edge[1] != edge[3]
+        throw(ArgumentError("dir = :both is not supported for edges between different node types, got $edge"))
+    end
+
+    n_type = dir == :in ? edge[3] : edge[1]
 
     return _degree((s, t), T, dir, nothing, g.num_nodes[n_type])
 end

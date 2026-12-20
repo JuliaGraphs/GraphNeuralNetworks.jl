@@ -210,6 +210,40 @@ end
     @test degree(g, (:A, :to, :B), dir = :out) == [2, 1, 1]
     @test degree(g, (:A, :to, :B), dir = :in) == [0,  0,  0,  0,  1,  0,  2,  0,  0,  0,  0,  0,  1]
     @test degree(g, (:A, :to, :B)) == [2, 1, 1]
+    @test_throws ArgumentError degree(g, (:A, :to, :B), dir = :both)
+
+    # Single-node-type self-relation (length(g.ntypes) == 1)
+    hg1 = GNNHeteroGraph((:A, :rel, :A) => ([1, 2], [2, 3]))
+    d_in = degree(hg1, (:A, :rel, :A); dir = :in)
+    d_out = degree(hg1, (:A, :rel, :A); dir = :out)
+    d_both = degree(hg1, (:A, :rel, :A); dir = :both)
+    @test d_in == [0, 1, 1] && length(d_in) == 3
+    @test d_out == [1, 1, 0] && length(d_out) == 3
+    @test d_both == [1, 2, 1] && length(d_both) == 3
+
+    # Three-node-type heterograph with distinct node counts per type
+    hg2 = GNNHeteroGraph(
+        (:A, :r1, :B) => ([1, 2], [1, 2]),
+        (:B, :r2, :C) => ([1, 2, 3], [1, 2, 3]);
+        num_nodes = Dict(:A => 2, :B => 3, :C => 4)
+    )
+    d_r2_out = degree(hg2, (:B, :r2, :C); dir = :out)
+    d_r2_in = degree(hg2, (:B, :r2, :C); dir = :in)
+    @test d_r2_out == [1, 1, 1] && length(d_r2_out) == 3
+    @test d_r2_in == [1, 1, 1, 0] && length(d_r2_in) == 4
+    @test_throws ArgumentError degree(hg2, (:B, :r2, :C); dir = :both)
+
+    # Relation whose node types are ordered differently from g.ntypes
+    hg3 = GNNHeteroGraph(
+        (:A, :r1, :B) => ([1, 2], [1, 2]),
+        (:B, :r2, :A) => ([1, 2, 3], [1, 4, 2]);
+        num_nodes = Dict(:A => 5, :B => 3)
+    )
+    d_r2_rev_out = degree(hg3, (:B, :r2, :A); dir = :out)
+    d_r2_rev_in = degree(hg3, (:B, :r2, :A); dir = :in)
+    @test d_r2_rev_out == [1, 1, 1] && length(d_r2_rev_out) == 3
+    @test d_r2_rev_in == [1, 1, 0, 1, 0] && length(d_r2_rev_in) == 5
+    @test eltype(degree(hg3, (:B, :r2, :A), Float32; dir = :in)) == Float32
 end
 
 @testitem "laplacian_matrix" setup=[GraphsTestModule] begin
