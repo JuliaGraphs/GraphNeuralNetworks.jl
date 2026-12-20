@@ -95,6 +95,42 @@ function mutag(; num_graphs = 188)
                                 num_graphs)
 end
 
+# Like `TUDataset("QM9")`: small molecules with 16 node features (the one-hot atom type, the atomic
+# number, 7 more features left at zero here, and the 3D position), 4 bond types and 19 graph features.
+# All the graph features are the sum of the squared distances of the atoms from their center.
+function qm9(; num_graphs = 3000)
+    rng = Xoshiro(42)
+    atomic_numbers = [1, 6, 7, 8, 9]
+    graphs = map(1:num_graphs) do _
+        n = rand(rng, 3:29)
+        # A random tree of bonds, each 1.4 Å long.
+        pairs = [(rand(rng, max(1, i - 3):(i - 1)), i) for i in 2:n]
+        features = zeros(Float32, 16, n)
+        for i in 1:n
+            k = rand(rng, (1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 5))
+            features[k, i] = 1
+            features[6, i] = atomic_numbers[k]
+        end
+        for (i, j) in pairs
+            step = randn(rng, Float32, 3)
+            features[14:16, j] = features[14:16, i] + 1.4f0 * step / sqrt(sum(abs2, step))
+        end
+        bonds = zeros(Float32, 4, 2 * length(pairs))
+        bonds[1, :] .= 1
+        Graph(; num_nodes = n, edge_index = both_directions(pairs),
+            node_data = (; features), edge_data = (; features = bonds))
+    end
+    extent = map(graphs) do g
+        x = g.node_data.features[14:16, :]
+        sum(abs2, x .- mean(x; dims = 2))
+    end
+    metadata = Dict{String, Any}("name" => "QM9")
+    return MLDatasets.TUDataset(
+        "QM9", metadata, graphs, (; features = repeat(extent', 19)),
+        sum(g.num_nodes for g in graphs), sum(g.num_edges for g in graphs),
+        num_graphs)
+end
+
 # Like `METRLA(; num_timesteps)`: 207 sensors on a weighted graph, with the speed (a daily cycle
 # per sensor plus noise) and the time of day every 5 minutes, normalized as in MLDatasets.
 function metrla(; num_timesteps = 3, num_nodes = 207, num_steps = 600)
