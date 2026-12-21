@@ -210,6 +210,16 @@ end
         end
     end
 
+    @testset "e_mul_xj + (scalar edge weight)" begin
+        for g in TEST_GRAPHS
+            e = rand(Float32, g.num_edges)
+            f(g, x, e) = propagate(e_mul_xj, g, +; xj = x, e)
+            @test test_gradients(
+                f, g, g.x, e; test_gpu=true, test_grad_f=false
+            )
+        end
+    end
+
     @testset "w_mul_xj +" begin
         for g in TEST_GRAPHS
             w = rand(Float32, g.num_edges)
