@@ -134,8 +134,7 @@ function knn_graph(points::AbstractMatrix, k::Int;
     if !self_loops
         k += 1
     end
-    sortres = false
-    idxs, dists = NearestNeighbors.knn(kdtree, points, k, sortres)
+    idxs, dists = NearestNeighbors.knn(kdtree, points, k)
 
     g = GNNGraph(idxs; dir, graph_indicator, kws...)
     if !self_loops
@@ -211,8 +210,7 @@ function radius_graph(points::AbstractMatrix, r::AbstractFloat;
 
     balltree = NearestNeighbors.BallTree(points)
 
-    sortres = false
-    idxs = NearestNeighbors.inrange(balltree, points, r, sortres)
+    idxs = NearestNeighbors.inrange(balltree, points, r)
 
     g = GNNGraph(idxs; dir, graph_indicator, kws...)
     if !self_loops
