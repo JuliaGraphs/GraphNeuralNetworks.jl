@@ -105,7 +105,12 @@ end
                         for i in 1:ng])
 
         @test size(p(g, g.x)) == (chin, ng)
-
+        W, b = p.dense_layer.weight, p.dense_layer.bias
+        x1 = g.x[:, 1:n]
+        w1 = Flux.sigmoid.(W * x1 .+ b)
+        u = p(g, g.x)
+        @test u[:, 1] ≈ vec(sum(w1 .* x1, dims = 2))
+        @test p(g).gdata.u ≈ u
         test_gradients(p, g, g.x, rtol = 1e-5)
     end
 end

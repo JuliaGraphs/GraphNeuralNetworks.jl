@@ -25,6 +25,25 @@
             test_lux_layer(rng, l, g, g.ndata.x, sizey=(chout,ng), container=true)
         end
 
+         @testset "WeightAndSumPool" begin
+            n = 10
+            chin = 6
+            ng = 3
+            g = batch([GNNGraph(rand_graph(rng, n, 40),
+                            ndata = rand(Float32, chin, n)) for i in 1:ng])
+
+            l = WeightAndSumPool(chin)
+
+            test_lux_layer(rng, l, g, g.ndata.x, sizey=(chin,ng), container=true)
+
+            ps, st = LuxCore.setup(rng, l)
+            u, _ = l(g, g.ndata.x, ps, st)
+            x1 = g.ndata.x[:, 1:n]
+            w1, _ = l.dense_layer(x1, ps.dense_layer, st.dense_layer)
+            @test u[:, 1] ≈ vec(sum(w1 .* x1, dims = 2))
+        end
+
+
         @testset "TopKPool" begin
             N = 10
             k, in_channel = 4, 7
