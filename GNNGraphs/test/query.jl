@@ -271,6 +271,18 @@ end
             end[1]
 
             @test gw == [1, 1, 1]
+
+            C = [0 -1 2; 3 0 -4; -5 6 0]
+            for dir in (:out, :in)
+                f(w) = sum(C .* adjacency_matrix(GNNGraph(s, t, w, graph_type = GRAPH_T); dir))
+                @test gradient(f, w)[1] ≈ ngradient(f, w)[1]
+            end
+        end
+
+        @testset "negative weights" begin
+            g = GNNGraph([1, 2, 3], [2, 3, 1], [-0.1, 0.1, -0.2], graph_type = GRAPH_T)
+            @test adjacency_matrix(g, weighted = false) == [0 1 0; 0 0 1; 1 0 0]
+            @test degree(g, edge_weight = false) == [1, 1, 1]
         end
         
         @testset  "fmt" begin
