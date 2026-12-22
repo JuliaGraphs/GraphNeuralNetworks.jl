@@ -123,11 +123,11 @@ end
 (t::TopKPool)(x::AbstractArray) = topk_pool(t, x)
 
 @doc raw"""
-    WeightAndSumPool(dense_layer)
+WeightAndSumPool(dense_layer)
 
-    WeightAndSum sum pooling layer. Compute the weights for each node and perform a weighted sum.
+WeightAndSum sum pooling layer. Compute the weights for 
+each node and perform a weighted sum.
 """
-
 struct WeightAndSumPool{D} <: GNNLayer
     dense_layer::D
 end
