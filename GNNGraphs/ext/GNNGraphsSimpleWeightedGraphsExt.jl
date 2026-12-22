@@ -6,7 +6,8 @@ using SimpleWeightedGraphs
 
 function GNNGraphs.GNNGraph(g::T; kws...) where 
                  {T <: Union{SimpleWeightedGraph, SimpleWeightedDiGraph}}
-   return GNNGraph(g.weights, kws...)
+   # SimpleWeightedGraphs stores the weights as `weights[dst, src]`
+   return GNNGraph(permutedims(g.weights); kws...)
 end
 
 end #module
