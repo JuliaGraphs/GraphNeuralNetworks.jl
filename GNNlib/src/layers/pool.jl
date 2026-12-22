@@ -4,7 +4,7 @@ function global_pool(l, g::GNNGraph, x::AbstractArray)
     return reduce_nodes(l.aggr, g, x)
 end
 
-function weight_and_sum_pool(l::WeightAndSumPool, g::GNNGraph, x::AbstractArray)
+function weight_and_sum_pool(l, g::GNNGraph, x::AbstractArray)
     weights = l.dense_layer(x)
     u = reduce_nodes(+,g,weights.*x)
     return u
