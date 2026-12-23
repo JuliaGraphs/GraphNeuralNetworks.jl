@@ -273,7 +273,10 @@ function CRC.rrule(::typeof(adjacency_matrix), g::G, T::DataType;
     else
         function adjacency_matrix_pullback_weighted(Δ)
             dy = CRC.unthunk(Δ)
-            dg = CRC.Tangent{G}(; graph = dy .* binarize(dy))
+            dy = dir == :out ? dy : dy'
+            # We propagate the gradient only to the non-zero elements
+            # of the adjacency matrix.
+            dg = CRC.Tangent{G}(; graph = dy .* binarize(g.graph))
             return (CRC.NoTangent(), dg, CRC.NoTangent())  
         end
         return A, adjacency_matrix_pullback_weighted
@@ -296,7 +299,7 @@ function CRC.rrule(::typeof(adjacency_matrix), g::G, T::DataType;
             #TODO using CRC.@thunk gives an error
             #TODO use gather when https://github.com/FluxML/NNlib.jl/issues/625 is fixed
             dw = zeros_like(w, eltype(dy))
-            idx = CartesianIndex.(s, t) #TODO remove when https://github.com/FluxML/NNlib.jl/issues/626 is fixed
+            idx = dir == :out ? CartesianIndex.(s, t) : CartesianIndex.(t, s) #TODO remove when https://github.com/FluxML/NNlib.jl/issues/626 is fixed
             NNlib.gather!(dw, dy, idx)
             dg = CRC.Tangent{G}(; graph = (CRC.NoTangent(), CRC.NoTangent(), dw))
             return (CRC.NoTangent(), dg, CRC.NoTangent())  
