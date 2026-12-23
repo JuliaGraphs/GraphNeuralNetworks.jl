@@ -187,6 +187,15 @@ end
     test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
     # with initial state
     test_gradients(cell, g, g.x, h, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+
+    @testset "bias=false" begin
+        cell = DCGRUCell(in_channel => out_channel, 2, bias = false)
+        @test cell.dconv_u.bias === false
+        @test length(Flux.trainables(cell)) == 3
+        y, h = cell(g, g.x)
+        @test size(h) == (out_channel, g.num_nodes)
+        test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+    end
 end
 
 @testitem "DCGRU" setup=[TemporalConvTestModule, TestModule] begin

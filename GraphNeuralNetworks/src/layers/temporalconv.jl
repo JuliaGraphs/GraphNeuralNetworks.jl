@@ -577,7 +577,7 @@ julia> x = rand(Float32, d_in, timesteps, num_nodes);
 julia> layer = DCGRU(d_in => d_out, 2)
 GNNRecurrence(
   DCGRUCell(2 => 3, 2),                 # 189 parameters
-)                   # Total: 6 arrays, 189 parameters, 1.184 KiB.
+)                   # Total: 6 arrays, 189 parameters, 1.207 KiB.
 
 julia> y = layer(g, x);
 
