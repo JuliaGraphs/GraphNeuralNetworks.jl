@@ -30,4 +30,8 @@ function Mooncake.rrule!!(::Mooncake.CoDual{typeof(GNNGraphs._add_identity)},
     return y, add_identity_pb!!
 end
 
+# `add_self_loops` counts the edges of `A + I` with `numnonzeros`, which also launches a
+# kernel on GPU. It returns an integer, so no gradient is lost.
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(GNNGraphs.numnonzeros), Any}
+
 end # module
