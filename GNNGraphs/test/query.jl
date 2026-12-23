@@ -233,12 +233,21 @@ end
     @test d_r2_in == [1, 1, 1, 0] && length(d_r2_in) == 4
     @test_throws ArgumentError degree(hg2, (:B, :r2, :C); dir = :both)
 
-    # Relation whose node types are ordered differently from g.ntypes
+    # Opposite-direction relations with distinct node counts: regardless of Dict
+    # iteration order for g.ntypes, one relation disagrees with (g.ntypes[1], g.ntypes[2]).
     hg3 = GNNHeteroGraph(
-        (:A, :r1, :B) => ([1, 2], [1, 2]),
+        (:A, :r1, :B) => ([1, 2, 5], [1, 2, 3]),
         (:B, :r2, :A) => ([1, 2, 3], [1, 4, 2]);
         num_nodes = Dict(:A => 5, :B => 3)
     )
+    @test length(hg3.ntypes) == 2
+    @test (hg3.ntypes[1], hg3.ntypes[2]) != (:A, :B) || (hg3.ntypes[1], hg3.ntypes[2]) != (:B, :A)
+
+    d_r1_out = degree(hg3, (:A, :r1, :B); dir = :out)
+    d_r1_in = degree(hg3, (:A, :r1, :B); dir = :in)
+    @test d_r1_out == [1, 1, 0, 0, 1] && length(d_r1_out) == 5
+    @test d_r1_in == [1, 1, 1] && length(d_r1_in) == 3
+
     d_r2_rev_out = degree(hg3, (:B, :r2, :A); dir = :out)
     d_r2_rev_in = degree(hg3, (:B, :r2, :A); dir = :in)
     @test d_r2_rev_out == [1, 1, 1] && length(d_r2_rev_out) == 3
