@@ -839,6 +839,14 @@ end
         @test size(l(g0, zeros(Float32, D_IN, 0), zeros(Float32, pdim, 0))) == (D_OUT, 0)
     end
 
+    @testset "edge features" begin
+        g = rand_graph(5, 10, edata = rand(Float32, 2, 10))
+        x, pos = rand(Float32, D_IN, 5), rand(Float32, pdim, 5)
+        @test_throws ArgumentError SpatialConv((D_IN, pdim) => D_OUT; K)(g, x, pos)
+        l = SpatialConv((D_IN, pdim) => D_OUT; K, add_self_loops = false)
+        @test size(l(g, x, pos)) == (D_OUT, 5)
+    end
+
     @testset "gradients" begin
         l = SpatialConv((D_IN, pdim) => D_OUT, tanh; K)
         for g in TEST_GRAPHS

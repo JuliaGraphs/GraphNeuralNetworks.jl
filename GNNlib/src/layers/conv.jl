@@ -761,6 +761,7 @@ end
 function spatial_conv(l, g::GNNGraph, x::AbstractMatrix, pos::AbstractMatrix)
     check_num_nodes(g, (x, pos))
     if l.add_self_loops
+        isempty(g.edata) || throw(ArgumentError("SpatialConv can't add self loops to a graph with edge features. Remove them first, or use `add_self_loops = false`."))
         g = add_self_loops(g)
     end
     message = Fix1(spatial_conv_message, l)

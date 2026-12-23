@@ -1972,6 +1972,7 @@ With enough filters, the layer can express any convolution on a regular grid.
 - `K`: Number of filters. Default `1`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution,
   so that the features of node ``i`` are included in its sum. Default `true`.
+  Graphs with edge features are then not supported: remove them first, or use `add_self_loops=false`.
 - `init_weight`: Initializer of the weights and of the filters' bias ``\mathbf{b}_k``. Default `glorot_uniform`.
 - `init_bias`: Initializer of the output bias ``\mathbf{b}``. Default `zeros32`.
 - `use_bias`: Add the learnable bias ``\mathbf{b}`` to the output. Default `true`.
