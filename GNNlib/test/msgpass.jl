@@ -128,6 +128,7 @@ end
 
 @testitem "propagate" setup=[TestModuleGNNlib] begin
     using .TestModuleGNNlib
+    import Flux
 
     @testset "copy_xj +" begin
         for g in TEST_GRAPHS
@@ -169,6 +170,24 @@ end
                 return propagate(w_mul_xj, g, +, xj = x)
             end
             test_gradients(f, g, g.x, w; test_grad_f=false)
+        end
+    end
+
+    @testset "scalar edge weights: repeated edges, no dense gradient" begin
+        f(g, x, w) = propagate(e_mul_xj, g, +; xj = x, e = w)
+        h(g, x, w) = propagate(w_mul_xj, set_edge_weight(g, w), +; xj = x)
+        g = GNNGraph([1, 1, 1, 3, 2, 2], [2, 2, 3, 1, 2, 3], num_nodes = 4)
+        x, w = rand(Float32, 3, 4), rand(Float32, 6)
+        test_gradients(f, g, x, w; test_grad_f=false)
+        test_gradients(h, g, x, w; test_grad_f=false)
+
+        n = 1000
+        g = rand_graph(n, 2n, bidirected = false)
+        x, w = rand(Float32, 2, n), rand(Float32, 2n)
+        for prop in (f, h)
+            grad() = Flux.gradient((x, w) -> sum(prop(g, x, w)), x, w)
+            grad()
+            @test (@allocated grad()) < n^2 # bytes; a dense gradient takes 4n^2
         end
     end
 end

@@ -222,9 +222,7 @@ end
 # for weighted convolution
 function propagate(::typeof(e_mul_xj), g::GNNGraph, ::typeof(+), xi, xj::AbstractMatrix,
                    e::AbstractVector)
-    g = set_edge_weight(g, e)
-    A = adjacency_matrix(g, weighted = true)
-    return xj * A
+    return mul_weighted_adjacency(xj, g, e, eltype(e))
 end
 
 
@@ -233,8 +231,31 @@ end
 # for weighted convolution
 function propagate(::typeof(w_mul_xj), g::GNNGraph, ::typeof(+), xi, xj::AbstractMatrix,
                    e::Nothing)
+    w = g.graph isa COO_T ? get_edge_weight(g) : nothing
+    w === nothing || return mul_weighted_adjacency(xj, g, w, eltype(xj))
     A = adjacency_matrix(g, eltype(xj); weighted = true)
     return xj * A
+end
+
+# `xj * A`, where `A` is the adjacency matrix of `g` with edge weights `w`.
+function mul_weighted_adjacency(xj, g::GNNGraph, w, T)
+    A = adjacency_matrix(set_edge_weight(g, w), T; weighted = true)
+    return xj * A
+end
+
+# The generic rules compute the gradient of all the entries of `A`, a dense matrix of size
+# `num_nodes x num_nodes`, and then pick the ones at the edges. Here we compute only those.
+function CRC.rrule(::typeof(mul_weighted_adjacency), xj::Matrix, g::GNNGraph, w::Vector, T)
+    A = adjacency_matrix(set_edge_weight(g, w), T; weighted = true)
+    s, t = edge_index(g)
+    project_xj, project_w = CRC.ProjectTo(xj), CRC.ProjectTo(w)
+    function mul_weighted_adjacency_pullback(Δ)
+        dy = CRC.unthunk(Δ)
+        dxj = @thunk project_xj(dy * A')
+        dw = @thunk project_w([dot(view(xj, :, i), view(dy, :, j)) for (i, j) in zip(s, t)])
+        return (CRC.NoTangent(), dxj, CRC.NoTangent(), dw, CRC.NoTangent())
+    end
+    return xj * A, mul_weighted_adjacency_pullback
 end
 
 
