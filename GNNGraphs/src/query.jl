@@ -390,6 +390,11 @@ function _degree((s, t)::Tuple, T::Type, dir::Symbol, edge_weight::Nothing, num_
     _degree((s, t), T, dir, ones_like(s, T), num_nodes)
 end
 
+# Count with `Int32`, since Metal has no 64-bit atomics.
+function _degree((s, t)::Tuple, T::Type{<:Integer}, dir::Symbol, edge_weight::Nothing, num_nodes::Int)
+    T.(_degree((s, t), Int32, dir, ones_like(s, Int32), num_nodes))
+end
+
 function _degree((s, t)::Tuple, T::Type, dir::Symbol, edge_weight::AbstractVector, num_nodes::Int)
     degs = zeros_like(s, T, num_nodes)
 
