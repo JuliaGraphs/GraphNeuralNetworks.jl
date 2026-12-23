@@ -5,7 +5,7 @@ using Statistics: mean
 using LuxCore: LuxCore, AbstractLuxLayer, AbstractLuxContainerLayer, parameterlength, statelength, outputsize, 
               initialparameters, initialstates, parameterlength, statelength
 using Lux: Lux, Chain, Dense, GRUCell,
-           glorot_uniform, zeros32,
+           glorot_uniform, ones32, zeros32,
            StatefulLuxLayer
 using MLUtils: zeros_like
 using Reexport: @reexport
@@ -53,6 +53,9 @@ include("layers/pool.jl")
 export GlobalPool,
        GlobalAttentionPool,
        TopKPool
+
+include("layers/norm.jl")
+export GraphNorm
 
 end #module
  
