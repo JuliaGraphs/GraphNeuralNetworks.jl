@@ -663,6 +663,45 @@ function transformer_message_main(xi, xj, e)
 end
 
 
+####################### GPSConv ######################################
+
+function gps_conv(l, g::GNNGraph, x::AbstractMatrix, e = nothing)
+    check_num_nodes(g, x)
+    # local message passing, with a residual connection
+    h_local = isnothing(e) ? l.conv(g, x) : l.conv(g, x, e)
+    size(h_local) == size(x) ||
+        throw(DimensionMismatch("the local conv must return an array of size $(size(x)), got $(size(h_local))"))
+    h_local = l.norm1(l.dropout(h_local) .+ x)
+    # global attention within each graph, with a residual connection
+    h_attn = gps_global_attention(l.attn, g, x)
+    h_attn = l.norm2(l.dropout(h_attn) .+ x)
+    # combine and apply the feed-forward network, with a residual connection
+    h = h_local .+ h_attn
+    h = h .+ l.mlp(h)
+    return l.norm3(h)
+end
+
+# Self-attention over the nodes of each graph. In a batch of graphs,
+# nodes attend only to nodes of the same graph.
+function gps_global_attention(attn, g::GNNGraph, x::AbstractMatrix)
+    n = size(x, 2)
+    xb = reshape(x, size(x, 1), n, 1)
+    if g.num_graphs == 1
+        y = attn(xb)
+    else
+        mask = gps_same_graph_mask(g)
+        y = attn(xb; mask)
+    end
+    return reshape(y, :, n)
+end
+
+function gps_same_graph_mask(g::GNNGraph)
+    gi = graph_indicator(g)
+    return gi .== permutedims(gi)
+end
+
+@non_differentiable gps_same_graph_mask(::Any...)
+
 ######################## TAGConv ######################################
 
 function tag_conv(l, g::GNNGraph, x::AbstractMatrix{T},

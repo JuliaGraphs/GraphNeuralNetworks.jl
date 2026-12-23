@@ -29,6 +29,7 @@ The table below lists all graph convolutional layers implemented in the *GraphNe
 | [`GCNConv`](@ref)           |     ✓    |     ✓     |             |       ✓      |                            |
 | [`GINConv`](@ref)           |     ✓    |           |             |       ✓      |               ✓           |
 | [`GMMConv`](@ref)           |          |           |     ✓       |       ✓      |                            |
+| [`GPSConv`](@ref)           |          |           |     ✓       |              |                            |
 | [`GraphConv`](@ref)         |     ✓    |           |             |       ✓      |              ✓             |   
 | [`MEGNetConv`](@ref)        |          |           |     ✓       |              |                            |              
 | [`NNConv`](@ref)            |          |           |     ✓       |       ✓      |                            |
