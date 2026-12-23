@@ -254,7 +254,7 @@ function Base.show(io::IO, l::GraphConv)
 end
 
 @doc raw"""
-    GATConv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops])
+    GATConv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops, dropout, active])
     GATConv((in, ein) => out, ...)
 
 Graph attentional layer from the paper [Graph Attention Networks](https://arxiv.org/abs/1710.10903).
@@ -286,7 +286,12 @@ and the attention coefficients will be calculated as
 - `concat`: Concatenate layer output or not. If not, layer output is averaged over the heads. Default `true`.
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
-- `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
+- `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
+  dropout is applied only inside gradient computations (`active = nothing` / `:auto`) or after
+  [`Flux.trainmode!`](@ref), and is disabled during inference or after [`Flux.testmode!`](@ref).
+  Default `0.0`.
+- `active`: Controls attention dropout mode (`nothing` or `:auto` for automatic differentiation
+  detection, `true` for training mode, `false` for test mode). Default `nothing`.
 
 # Examples
 
@@ -362,7 +367,7 @@ function Base.show(io::IO, l::GATConv)
 end
 
 @doc raw"""
-    GATv2Conv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops])
+    GATv2Conv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops, dropout, active])
     GATv2Conv((in, ein) => out, ...)
 
 
@@ -395,7 +400,12 @@ and the attention coefficients will be calculated as
 - `concat`: Concatenate layer output or not. If not, layer output is averaged over the heads. Default `true`.
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
-- `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
+- `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
+  dropout is applied only inside gradient computations (`active = nothing` / `:auto`) or after
+  [`Flux.trainmode!`](@ref), and is disabled during inference or after [`Flux.testmode!`](@ref).
+  Default `0.0`.
+- `active`: Controls attention dropout mode (`nothing` or `:auto` for automatic differentiation
+  detection, `true` for training mode, `false` for test mode). Default `nothing`.
 
 # Examples
 ```julia
@@ -486,6 +496,18 @@ function Base.show(io::IO, l::GATv2Conv)
     l.concat || print(io, ", concat=", l.concat)
     print(io, ", negative_slope=", l.negative_slope)
     print(io, ")")
+end
+
+# Backwards compatibility: allow Flux.loadmodel! to load pre-PR checkpoints saved
+# before the `active` field was added to GATConv and GATv2Conv.
+function Flux.loadmodel!(dst::Union{GATConv, GATv2Conv}, src::NamedTuple;
+                         filter = _ -> true, cache = Base.IdSet())
+    fnames = fieldnames(typeof(dst))
+    if !haskey(src, :active) && length(src) == length(fnames) - 1 &&
+       all(k -> k === :active || haskey(src, k), fnames)
+        src = NamedTuple{fnames}(map(k -> k === :active ? dst.active : getfield(src, k), fnames))
+    end
+    return invoke(Flux.loadmodel!, Tuple{Any, Any}, dst, src; filter, cache)
 end
 
 @doc raw"""

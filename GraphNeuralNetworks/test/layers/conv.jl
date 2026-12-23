@@ -295,27 +295,124 @@ end
 
 @testitem "GATConv / GATv2Conv dropout testmode" setup=[TolSnippet, TestModule] begin
     using .TestModule
+    using Zygote
     g = rand_graph(10, 30)
     x = randn(Float32, 4, 10)
 
     for Layer in (GATConv, GATv2Conv)
         l = Layer(4 => 4; heads = 2, dropout = 0.5)
+        @inferred l(g, x)
 
         # Default (:auto) outside gradient is inference mode -> deterministic
         @test l(g, x) == l(g, x)
+
+        # Default (:auto) inside gradient applies dropout -> stochastic gradients
+        @test any(1:5) do _
+            gs1 = Zygote.gradient((m, x) -> mean(m(g, x)), l, x)
+            gs2 = Zygote.gradient((m, x) -> mean(m(g, x)), l, x)
+            gs1[1].a != gs2[1].a || gs1[2] != gs2[2]
+        end
 
         # Explicit trainmode! -> stochastic
         Flux.trainmode!(l)
         @test any(_ -> l(g, x) != l(g, x), 1:5)
 
-        # Explicit testmode! -> deterministic (and AD-compatible with finite differences)
+        # Explicit testmode! -> deterministic (also inside AD and with finite differences)
         Flux.testmode!(l)
         @test l(g, x) == l(g, x)
+        gs_test1 = Zygote.gradient((m, x) -> mean(m(g, x)), l, x)
+        gs_test2 = Zygote.gradient((m, x) -> mean(m(g, x)), l, x)
+        @test gs_test1[1].a == gs_test2[1].a && gs_test1[2] == gs_test2[2]
         test_gradients(l, g, x, rtol = RTOL_LOW, atol = ATOL_LOW)
 
-        # Back to :auto -> deterministic outside gradient
+        # Back to :auto -> deterministic outside gradient, stochastic inside gradient
         Flux.testmode!(l, :auto)
         @test l(g, x) == l(g, x)
+        @test any(1:5) do _
+            gs1 = Zygote.gradient((m, x) -> mean(m(g, x)), l, x)
+            gs2 = Zygote.gradient((m, x) -> mean(m(g, x)), l, x)
+            gs1[1].a != gs2[1].a || gs1[2] != gs2[2]
+        end
+
+        # Flux.state / Flux.loadmodel! backwards compatibility with pre-PR checkpoints (without :active)
+        st = Flux.state(l)
+        st_old = NamedTuple{Tuple(k for k in keys(st) if k !== :active)}(st)
+        l_dst = Layer(4 => 4; heads = 2, dropout = 0.5)
+        Flux.testmode!(l_dst)
+        Flux.loadmodel!(l_dst, st_old)
+        @test l_dst.a == l.a
+        @test l_dst.active === false
+        st_bad = NamedTuple{Tuple(k for k in keys(st) if k !== :a)}(st)
+        @test_throws ArgumentError Flux.loadmodel!(l_dst, st_bad)
+        Flux.testmode!(l)
+        @test (l |> Flux.f64).active === false
+
+        # GNNChain propagation of trainmode! / testmode! and checkpoint loading
+        chain = GNNChain(Layer(4 => 4; heads = 2, dropout = 0.5),
+                         Layer(8 => 4; heads = 1, dropout = 0.5))
+        st_chain = Flux.state(chain)
+        st_chain_old = (layers = map(s -> NamedTuple{Tuple(k for k in keys(s) if k !== :active)}(s), st_chain.layers),)
+        chain_dst = GNNChain(Layer(4 => 4; heads = 2, dropout = 0.5),
+                             Layer(8 => 4; heads = 1, dropout = 0.5))
+        Flux.loadmodel!(chain_dst, st_chain_old)
+        @test chain_dst[1].a == chain[1].a
+        @test chain_dst[2].a == chain[2].a
+        @test chain(g, x) == chain(g, x)
+        Flux.trainmode!(chain)
+        @test any(_ -> chain(g, x) != chain(g, x), 1:5)
+        Flux.testmode!(chain)
+        @test chain(g, x) == chain(g, x)
+
+        # Edge features with dropout > 0
+        ein = 3
+        e = randn(Float32, ein, g.num_edges)
+        le = Layer((4, ein) => 4; heads = 2, add_self_loops = false, dropout = 0.5)
+        @test le(g, x, e) == le(g, x, e)
+        @test any(1:5) do _
+            gs1 = Zygote.gradient((m, x, e) -> mean(m(g, x, e)), le, x, e)
+            gs2 = Zygote.gradient((m, x, e) -> mean(m(g, x, e)), le, x, e)
+            gs1[1].a != gs2[1].a || gs1[2] != gs2[2] || gs1[3] != gs2[3]
+        end
+        Flux.trainmode!(le)
+        @test any(_ -> le(g, x, e) != le(g, x, e), 1:5)
+        Flux.testmode!(le)
+        @test le(g, x, e) == le(g, x, e)
+        test_gradients(le, g, x, e, rtol = RTOL_LOW, atol = ATOL_LOW)
+
+        # Empty edges with dropout > 0
+        g_empty = GNNGraph(Int[], Int[]; num_nodes = 4)
+        x_empty = randn(Float32, 4, 4)
+        l_empty = Layer(4 => 4; heads = 2, add_self_loops = false, dropout = 0.5)
+        Flux.trainmode!(l_empty)
+        @test l_empty(g_empty, x_empty) == l_empty(g_empty, x_empty)
+        Flux.testmode!(l_empty)
+        test_gradients(l_empty, g_empty, x_empty, rtol = RTOL_LOW, atol = ATOL_LOW)
+
+        # Bipartite tuple input and HeteroGraphConv with dropout > 0
+        hg = rand_bipartite_heterograph((4, 5), 16)
+        sg = edge_type_subgraph(hg, (:A, :to, :B))
+        x_bip = (rand(Float32, 4, 4), rand(Float32, 4, 5))
+        lb = Layer(4 => 4; heads = 2, add_self_loops = false, dropout = 0.5)
+        @test lb(sg, x_bip) == lb(sg, x_bip)
+        Flux.trainmode!(lb)
+        @test any(_ -> lb(sg, x_bip) != lb(sg, x_bip), 1:5)
+        Flux.testmode!(lb)
+        @test lb(sg, x_bip) == lb(sg, x_bip)
+        Flux.testmode!(lb, :auto)
+        @test any(1:5) do _
+            gs1 = Zygote.gradient((m, xb) -> mean(m(sg, xb)), lb, x_bip)
+            gs2 = Zygote.gradient((m, xb) -> mean(m(sg, xb)), lb, x_bip)
+            gs1[1].a != gs2[1].a
+        end
+
+        xh = (A = x_bip[1], B = x_bip[2])
+        hgc = HeteroGraphConv((:A, :to, :B) => Layer(4 => 4; heads = 2, add_self_loops = false, dropout = 0.5),
+                              (:B, :to, :A) => Layer(4 => 4; heads = 2, add_self_loops = false, dropout = 0.5))
+        @test hgc(hg, xh) == hgc(hg, xh)
+        Flux.trainmode!(hgc)
+        @test any(_ -> hgc(hg, xh) != hgc(hg, xh), 1:5)
+        Flux.testmode!(hgc)
+        @test hgc(hg, xh) == hgc(hg, xh)
 
         # Zero dropout remains deterministic in trainmode!
         l0 = Layer(4 => 4; heads = 2, dropout = 0.0)

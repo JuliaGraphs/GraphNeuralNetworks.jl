@@ -842,7 +842,10 @@ and the attention coefficients will be calculated as
 - `init_bias`: Bias initializer. Default `zeros32`.
 - `use_bias`: Add learnable bias. Default `true`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
-- `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
+- `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
+  dropout is active only in training mode (`st.training`, controlled via `Lux.trainmode` /
+  `Lux.testmode`) and uses `st.rng`. Pass a replicable RNG such as `Xoshiro(0)` to
+  `LuxCore.setup` for reproducible dropout without `TaskLocalRNG` warnings. Default `0.0`.
 
 # Examples
 
@@ -850,7 +853,7 @@ and the attention coefficients will be calculated as
 using GNNLux, Lux, Random
 
 # initialize random number generator
-rng = Random.default_rng()
+rng = Xoshiro(0)
 
 # create data
 s = [1,1,2,3]
@@ -932,8 +935,13 @@ function _gat_dropout_state(st)
     return active, rng, st_new
 end
 
-function LuxCore.initialstates(rng::AbstractRNG, ::GATConv)
+function _init_gat_state(rng::AbstractRNG)
+    rand(rng)
     return (; rng = LuxCore.replicate(rng), training = Val(true))
+end
+
+function LuxCore.initialstates(rng::AbstractRNG, ::GATConv)
+    return _init_gat_state(rng)
 end
 
 (l::GATConv)(g, x, ps, st) = l(g, x, nothing, ps, st)
@@ -992,7 +1000,10 @@ and the attention coefficients will be calculated as
 - `concat`: Concatenate layer output or not. If not, layer output is averaged over the heads. Default `true`.
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
-- `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
+- `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
+  dropout is active only in training mode (`st.training`, controlled via `Lux.trainmode` /
+  `Lux.testmode`) and uses `st.rng`. Pass a replicable RNG such as `Xoshiro(0)` to
+  `LuxCore.setup` for reproducible dropout without `TaskLocalRNG` warnings. Default `0.0`.
 - `init_weight`: Initializer for the projections `W_1`, `W_2`, `W_3` and the attention vector `a`, called as `init_weight(rng, dims...)`. Default `glorot_uniform`.
 - `init_bias`: Bias initializer. Default `zeros32`.
 - `use_bias`: Add learnable bias. Default `true`.
@@ -1003,7 +1014,7 @@ and the attention coefficients will be calculated as
 using GNNLux, Lux, Random
 
 # initialize random number generator
-rng = Random.default_rng()
+rng = Xoshiro(0)
 
 # create data
 s = [1,1,2,3]
@@ -1097,7 +1108,7 @@ function LuxCore.initialparameters(rng::AbstractRNG, l::GATv2Conv)
 end
 
 function LuxCore.initialstates(rng::AbstractRNG, ::GATv2Conv)
-    return (; rng = LuxCore.replicate(rng), training = Val(true))
+    return _init_gat_state(rng)
 end
 
 (l::GATv2Conv)(g, x, ps, st) = l(g, x, nothing, ps, st)
