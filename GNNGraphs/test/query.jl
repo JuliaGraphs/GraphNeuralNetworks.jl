@@ -276,6 +276,12 @@ end
             for dir in (:out, :in)
                 f(w) = sum(C .* adjacency_matrix(GNNGraph(s, t, w, graph_type = GRAPH_T); dir))
                 @test gradient(f, w)[1] ≈ ngradient(f, w)[1]
+
+                if GRAPH_T != :coo # entries that are not edges get no gradient
+                    g = GNNGraph(s, t, w, graph_type = GRAPH_T)
+                    dg = gradient(g -> sum(C .* adjacency_matrix(g; dir)), g)[1].graph
+                    @test dg ≈ (dir == :out ? C : C') .* (g.graph .!= 0)
+                end
             end
         end
 
