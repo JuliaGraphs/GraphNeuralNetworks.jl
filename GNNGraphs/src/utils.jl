@@ -352,12 +352,15 @@ The color refinement algorithm for graph coloring.
 Given a graph `g` and an initial coloring `x0`, the algorithm 
 iteratively refines the coloring until a fixed point is reached.
 
-At each iteration the algorithm computes a hash of the coloring and the sorted list of colors
-of the neighbors of each node. This hash is used to determine if the coloring has changed.
+At each iteration the algorithm relabels each node from the pair `(x_i, sort(x_neigs))`
+consisting of its current color and the sorted multiset of its in-neighbors' colors,
+assigning canonical labels `1:num_colors` via a per-iteration dictionary. Iteration stops
+when the number of distinct colors no longer increases, indicating that the node color
+partition has stabilized.
 
 ```math
-x_i' = hashmap((x_i, sort([x_j for j \in N(i)]))).
-````
+x_i' = \text{hashmap}\big((x_i, \text{sort}([x_j \text{ for } j \in N_{\text{in}}(i)]))\big).
+```
 
 This algorithm is related to the 1-Weisfeiler-Lehman algorithm for graph isomorphism testing.
 
@@ -366,9 +369,9 @@ This algorithm is related to the 1-Weisfeiler-Lehman algorithm for graph isomorp
 - `x0::AbstractVector{<:Integer}`: The initial coloring. If not provided, all nodes are colored with 1.
 
 # Returns
-- `x::AbstractVector{<:Integer}`: The final coloring.
+- `x::Vector{Int}`: The final coloring with canonical labels `1:num_colors` (`Int[]` if `g` has no nodes).
 - `num_colors::Int`: The number of colors used.
-- `niters::Int`: The number of iterations until convergence.
+- `niters::Int`: The number of iterations until convergence, including the final confirming pass where no colors split (`0` if `g` has no nodes).
 """
 color_refinement(g::GNNGraph) = color_refinement(g, ones(Int, g.num_nodes))
 
