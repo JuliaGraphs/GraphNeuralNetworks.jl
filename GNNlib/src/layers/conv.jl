@@ -356,9 +356,11 @@ function agnn_conv(l, g::AbstractGNNGraph, x)
 
     xj, xi = expand_srcdst(g, x)
 
-    xi_n = xi ./ sqrt.(sum(xi .^ 2, dims = 1))
+    # ϵ keeps all-zero feature vectors from giving 0 / 0 = NaN
+    ϵ = eps(float(eltype(xi)))^2
+    xi_n = xi ./ sqrt.(sum(xi .^ 2, dims = 1) .+ ϵ)
     if xj !== xi
-        xj_n = xj ./ sqrt.(sum(xj .^ 2, dims = 1))
+        xj_n = xj ./ sqrt.(sum(xj .^ 2, dims = 1) .+ ϵ)
     else
         xj_n = xi_n
     end
