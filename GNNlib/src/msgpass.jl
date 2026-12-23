@@ -252,10 +252,24 @@ function CRC.rrule(::typeof(mul_weighted_adjacency), xj::Matrix, g::GNNGraph, w:
     function mul_weighted_adjacency_pullback(Δ)
         dy = CRC.unthunk(Δ)
         dxj = @thunk project_xj(dy * A')
-        dw = @thunk project_w([dot(view(xj, :, i), view(dy, :, j)) for (i, j) in zip(s, t)])
+        dw = @thunk project_w(edge_dot(xj, dy, s, t))
         return (CRC.NoTangent(), dxj, CRC.NoTangent(), dw, CRC.NoTangent())
     end
     return xj * A, mul_weighted_adjacency_pullback
+end
+
+# For each edge, the dot product of column `s[k]` of `x` and column `t[k]` of `y`.
+function edge_dot(x, y, s, t)
+    out = zeros(promote_type(eltype(x), eltype(y)), length(s))
+    for k in eachindex(s, t)
+        i, j = s[k], t[k]
+        acc = zero(eltype(out))
+        @inbounds @simd for d in axes(x, 1)
+            acc += x[d, i] * y[d, j]
+        end
+        out[k] = acc
+    end
+    return out
 end
 
 
