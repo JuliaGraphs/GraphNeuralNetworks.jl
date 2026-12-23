@@ -40,6 +40,12 @@ end
 
 @testitem "knn_graph" setup=[GraphsTestModule] begin
     using .GraphsTestModule
+    has_valid_local_edges(gs) = all(gs) do h
+        hs, ht = edge_index(h)
+        length(hs) == h.num_edges &&
+            all(1 .<= hs .<= h.num_nodes) &&
+            all(1 .<= ht .<= h.num_nodes)
+    end
     for GRAPH_T in GRAPH_TYPES
         n, k = 10, 3
         x = rand(3, n)
@@ -64,6 +70,125 @@ end
         @test all(1 .<= t[1:ne] .<= 5)
         @test all(6 .<= s[(ne + 1):end] .<= 10)
         @test all(6 .<= t[(ne + 1):end] .<= 10)
+
+        # Regression tests for issue #772: graph with n_i == k and self_loops = false
+        x_small = Float32[0 0.1 5 5.1 5.2; 0 0 0 0 0]
+        gi_small = [1, 1, 2, 2, 2]
+        for dir in (:in, :out)
+            @test_throws AssertionError knn_graph(
+                x_small, 2; graph_indicator = gi_small, dir, graph_type = GRAPH_T)
+
+            g_sl = knn_graph(
+                x_small, 2; graph_indicator = gi_small, self_loops = true, dir,
+                graph_type = GRAPH_T)
+            @test g_sl.num_graphs == 2
+            @test has_self_loops(g_sl) == true
+            @test degree(g_sl; dir) == fill(2, 5)
+            s_sl, t_sl = edge_index(g_sl)
+            @test all(gi_small[s_sl] .== gi_small[t_sl])
+            gs_sl = MLUtils.unbatch(g_sl)
+            @test [h.num_edges for h in gs_sl] == [4, 6]
+            @test has_valid_local_edges(gs_sl)
+        end
+
+        @test_throws AssertionError knn_graph(
+            Float32[0 0.1; 0 0], 2; graph_indicator = [1, 1], graph_type = GRAPH_T)
+        @test_throws AssertionError knn_graph(
+            Float32[0 5; 0 0], 1; graph_indicator = [1, 2], graph_type = GRAPH_T)
+
+        g_min_sl = knn_graph(
+            Float32[0 5; 0 0], 1; graph_indicator = [1, 2], self_loops = true,
+            graph_type = GRAPH_T)
+        s_min, t_min = edge_index(g_min_sl)
+        @test [1, 2][s_min] == [1, 2][t_min]
+        gs_min_sl = MLUtils.unbatch(g_min_sl)
+        @test [h.num_edges for h in gs_min_sl] == [1, 1]
+        @test has_valid_local_edges(gs_min_sl)
+
+        # Heterogeneous graph sizes (2, 3, 4, 5 nodes)
+        x_var = hcat(Float32[0 0.1; 0 0],
+            Float32[10 10.1 10.2; 0 0 0],
+            Float32[20 20.1 20.2 20.3; 0 0 0 0],
+            Float32[30 30.1 30.2 30.3 30.4; 0 0 0 0 0])
+        gi_var = [1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4]
+        for dir in (:in, :out)
+            g_var = knn_graph(
+                x_var, 1; graph_indicator = gi_var, dir, graph_type = GRAPH_T)
+            sv, tv = edge_index(g_var)
+            @test all(gi_var[sv] .== gi_var[tv])
+            @test degree(g_var; dir) == fill(1, 14)
+            gs_var = MLUtils.unbatch(g_var)
+            @test [h.num_edges for h in gs_var] == [2, 3, 4, 5]
+            @test has_valid_local_edges(gs_var)
+        end
+
+        @test_throws AssertionError knn_graph(
+            x_var, 2; graph_indicator = gi_var, graph_type = GRAPH_T)
+        g_var_sl = knn_graph(
+            x_var, 2; graph_indicator = gi_var, self_loops = true, graph_type = GRAPH_T)
+        svs, tvs = edge_index(g_var_sl)
+        @test all(gi_var[svs] .== gi_var[tvs])
+        gs_var_sl = MLUtils.unbatch(g_var_sl)
+        @test [h.num_edges for h in gs_var_sl] == [4, 6, 8, 10]
+        @test has_valid_local_edges(gs_var_sl)
+
+        # Normal uneven batch where every graph has >= k + 1 nodes
+        x_uneven = Float32[0 0.1 0.2 5 5.1 5.2 5.3; 0 0 0 0 0 0 0]
+        gi_uneven = [1, 1, 1, 2, 2, 2, 2]
+        g_uneven = knn_graph(x_uneven, 2; graph_indicator = gi_uneven, graph_type = GRAPH_T)
+        su, tu = edge_index(g_uneven)
+        @test all(gi_uneven[su] .== gi_uneven[tu])
+        gs_uneven = MLUtils.unbatch(g_uneven)
+        @test [h.num_edges for h in gs_uneven] == [6, 8]
+        @test has_valid_local_edges(gs_uneven)
+
+        # Invalid sizes and non-positive k
+        @test_throws AssertionError knn_graph(
+            x_small, 3; graph_indicator = gi_small, self_loops = false,
+            graph_type = GRAPH_T)
+        @test_throws AssertionError knn_graph(
+            x_small, 3; graph_indicator = gi_small, self_loops = true,
+            graph_type = GRAPH_T)
+        @test_throws ArgumentError knn_graph(
+            Float32[0 0.1; 0 0], 2; self_loops = false, graph_type = GRAPH_T)
+        @test_throws ArgumentError knn_graph(
+            Float32[0 0.1; 0 0], 3; self_loops = false, graph_type = GRAPH_T)
+        g_unb_sl = knn_graph(
+            Float32[0 0.1; 0 0], 2; self_loops = true, graph_type = GRAPH_T)
+        @test g_unb_sl.num_edges == 4
+        @test degree(g_unb_sl; dir = :in) == [2, 2]
+        for sl in (false, true)
+            @test knn_graph(
+                x_small, 0; graph_indicator = gi_small, self_loops = sl,
+                graph_type = GRAPH_T).num_edges == 0
+            @test knn_graph(
+                Float32[0 5; 0 0], 0; graph_indicator = [1, 2], self_loops = sl,
+                graph_type = GRAPH_T).num_edges == 0
+            @test knn_graph(
+                x_small, 0; self_loops = sl, graph_type = GRAPH_T).num_edges == 0
+            @test_throws ArgumentError knn_graph(
+                x_small, -1; graph_indicator = gi_small, self_loops = sl,
+                graph_type = GRAPH_T)
+            @test_throws ArgumentError knn_graph(
+                x_small, -1; self_loops = sl, graph_type = GRAPH_T)
+        end
+
+        # Unsorted and non-contiguous graph_indicator
+        gi_unsorted = [2, 1, 2, 1, 2]
+        g_unsorted = knn_graph(
+            x_small, 1; graph_indicator = gi_unsorted, graph_type = GRAPH_T)
+        s_uns, t_uns = edge_index(g_unsorted)
+        @test all(gi_unsorted[s_uns] .== gi_unsorted[t_uns])
+        @test_throws AssertionError knn_graph(
+            x_small, 2; graph_indicator = gi_unsorted, graph_type = GRAPH_T)
+
+        x_gap = Float32[0 0.1 0.2 5 5.1 5.2; 0 0 0 0 0 0]
+        gi_gap = [1, 1, 1, 3, 3, 3]
+        g_gap = knn_graph(x_gap, 2; graph_indicator = gi_gap, graph_type = GRAPH_T)
+        s_gap, t_gap = edge_index(g_gap)
+        @test all(gi_gap[s_gap] .== gi_gap[t_gap])
+        @test_throws AssertionError knn_graph(
+            x_small, 2; graph_indicator = [1, 1, 3, 3, 3], graph_type = GRAPH_T)
     end
 end
 
