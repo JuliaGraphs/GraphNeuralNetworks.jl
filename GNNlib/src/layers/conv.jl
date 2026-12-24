@@ -583,8 +583,9 @@ end
 
 ######################## TransformerConv ######################################
 
-function transformer_conv(l, g::GNNGraph, x::AbstractMatrix,  e::Union{AbstractMatrix, Nothing} = nothing)
+function transformer_conv(l, g::AbstractGNNGraph, x,  e::Union{AbstractMatrix, Nothing} = nothing)
     check_num_nodes(g, x)
+    xj, xi = expand_srcdst(g, x)
 
     if l.add_self_loops
         g = add_self_loops(g)
@@ -592,10 +593,10 @@ function transformer_conv(l, g::GNNGraph, x::AbstractMatrix,  e::Union{AbstractM
 
     out = l.channels[2]
     heads = l.heads
-    W1x = !isnothing(l.W1) ? l.W1(x) : nothing
-    W2x = reshape(l.W2(x), out, heads, :)
-    W3x = reshape(l.W3(x), out, heads, :)
-    W4x = reshape(l.W4(x), out, heads, :)
+    W1x = !isnothing(l.W1) ? l.W1(xi) : nothing
+    W2x = reshape(l.W2(xj), out, heads, :)
+    W3x = reshape(l.W3(xi), out, heads, :)
+    W4x = reshape(l.W4(xj), out, heads, :)
     W6e = !isnothing(l.W6) ? reshape(l.W6(e), out, heads, :) : nothing
 
     message_uij = Fix1(transformer_message_uij, l)
@@ -622,8 +623,8 @@ function transformer_conv(l, g::GNNGraph, x::AbstractMatrix,  e::Union{AbstractM
     end
 
     if l.skip_connection
-        @assert size(h, 1)==size(x, 1) "In-channels must correspond to out-channels * heads if skip_connection is used"
-        h += x
+        @assert size(h, 1)==size(xi, 1) "In-channels must correspond to out-channels * heads if skip_connection is used"
+        h += xi
     end
     if !isnothing(l.BN1)
         h = l.BN1(h)

@@ -36,7 +36,7 @@ The table below lists all graph convolutional layers implemented in the *GraphNe
 | [`SAGEConv`](@ref)          |     ✓    |           |             |       ✓      |             ✓               |
 | [`SGConv`](@ref)            |     ✓    |           |             |              |             ✓             |
 | [`SpatialConv`](@ref)       |          |           |             |              |                           |
-| [`TransformerConv`](@ref)   |          |           |     ✓       |              |                           |
+| [`TransformerConv`](@ref)   |          |           |     ✓       |       ✓      |                           |
 
 
 

@@ -198,6 +198,19 @@
         @test y.A ≈ AGNNConv()(GNNGraph(s, t), x)
     end
 
+    @testset "TransformerConv" for kws in ((;), (; gating = true, skip_connection = true))
+        x = (A = rand(Float32, 4, 2), B = rand(Float32, 4, 3))
+        l = TransformerConv(4 => 2; heads = 2, kws...)
+        y = HeteroGraphConv((:A, :to, :B) => l, (:B, :to, :A) => l)(hg, x)
+        # reference: homogeneous layer on the graph with nodes A ∪ B
+        sAB, tAB = edge_index(hg, (:A, :to, :B))
+        sBA, tBA = edge_index(hg, (:B, :to, :A))
+        g = GNNGraph([sAB; sBA .+ 2], [tAB .+ 2; tBA], num_nodes = 5)
+        ŷ = l(g, [x.A x.B])
+        @test y.A ≈ ŷ[:, 1:2]
+        @test y.B ≈ ŷ[:, 3:5]
+    end
+
     @testset "GatedGraphConv" begin
         function gated_ref(l, s, t, xj, xi; evolve_src)
             pad(x) = vcat(x, zeros(Float32, l.dims - size(x, 1), size(x, 2)))
