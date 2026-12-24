@@ -5,7 +5,6 @@ using LinearAlgebra, Random
 using MLUtils: zeros_like, ones_like
 using NNlib
 using NNlib: scatter, gather
-using DataStructures: nlargest
 using ChainRulesCore: @non_differentiable, ignore_derivatives
 using GNNGraphs
 using .GNNGraphs: COO_T, ADJMAT_T, SPARSE_T,

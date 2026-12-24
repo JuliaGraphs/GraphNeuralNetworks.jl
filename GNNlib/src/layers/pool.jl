@@ -26,8 +26,9 @@ function topk_pool(A::AbstractMatrix, k::Int, p::AbstractVector, X::AbstractArra
 end
 
 function topk_index(y::AbstractVector, k::Int)
-    v = nlargest(k, y)
-    return collect(1:length(y))[y .>= v[end]]
+    n = max(0, min(k, length(y)))
+    # Break ties deterministically to return at most k indices while preserving node order.
+    return sort!(partialsortperm(y, 1:n; rev = true))
 end
 
 topk_index(y::Adjoint, k::Int) = topk_index(y', k)
