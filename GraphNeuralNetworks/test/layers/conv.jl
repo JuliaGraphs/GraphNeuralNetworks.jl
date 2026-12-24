@@ -630,6 +630,22 @@ end
     end
 end
 
+@testitem "SGConv and TAGConv reuse their pullbacks" setup=[TolSnippet, TestModule] begin
+    using .TestModule
+    using Zygote: Zygote
+    # A type created at runtime inside the layer makes Zygote generate
+    # a new pullback at each call, so training gets slower and slower (#600).
+    num_pullbacks() = sum(m -> count(!isnothing, Base.specializations(m)), methods(Zygote._pullback))
+    g = TEST_GRAPHS[1]
+    for l in [SGConv(D_IN => D_OUT), TAGConv(D_IN => D_OUT)]
+        grad() = Zygote.gradient(l -> sum(l(g, g.x)), l)
+        grad()
+        n = num_pullbacks()
+        grad()
+        @test num_pullbacks() == n
+    end
+end
+
 @testitem "TAGConv" setup=[TolSnippet, TestModule] begin
     using .TestModule
     K = [1, 2, 3]
