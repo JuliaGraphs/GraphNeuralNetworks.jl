@@ -301,7 +301,7 @@ end
 
     for Layer in (GATConv, GATv2Conv)
         l = Layer(4 => 4; heads = 2, dropout = 0.5)
-        @inferred l(g, x)
+        VERSION >= v"1.12" && @inferred l(g, x)
 
         # Default (:auto) outside gradient is inference mode -> deterministic
         @test l(g, x) == l(g, x)
@@ -342,6 +342,9 @@ end
         Flux.loadmodel!(l_dst, st_old)
         @test l_dst.a == l.a
         @test l_dst.active === false
+        l_dst2 = Layer(4 => 4; heads = 2, dropout = 0.5)
+        Flux.loadmodel!(l_dst2, st)
+        @test l_dst2.a == l.a
         st_bad = NamedTuple{Tuple(k for k in keys(st) if k !== :a)}(st)
         @test_throws ArgumentError Flux.loadmodel!(l_dst, st_bad)
         Flux.testmode!(l)

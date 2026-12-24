@@ -288,7 +288,7 @@ and the attention coefficients will be calculated as
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
 - `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
   dropout is applied only inside gradient computations (`active = nothing` / `:auto`) or after
-  [`Flux.trainmode!`](@ref), and is disabled during inference or after [`Flux.testmode!`](@ref).
+  `Flux.trainmode!`, and is disabled during inference or after `Flux.testmode!`.
   Default `0.0`.
 - `active`: Controls attention dropout mode (`nothing` or `:auto` for automatic differentiation
   detection, `true` for training mode, `false` for test mode). Default `nothing`.
@@ -402,7 +402,7 @@ and the attention coefficients will be calculated as
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
 - `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
   dropout is applied only inside gradient computations (`active = nothing` / `:auto`) or after
-  [`Flux.trainmode!`](@ref), and is disabled during inference or after [`Flux.testmode!`](@ref).
+  `Flux.trainmode!`, and is disabled during inference or after `Flux.testmode!`.
   Default `0.0`.
 - `active`: Controls attention dropout mode (`nothing` or `:auto` for automatic differentiation
   detection, `true` for training mode, `false` for test mode). Default `nothing`.
@@ -500,14 +500,13 @@ end
 
 # Backwards compatibility: allow Flux.loadmodel! to load pre-PR checkpoints saved
 # before the `active` field was added to GATConv and GATv2Conv.
-function Flux.loadmodel!(dst::Union{GATConv, GATv2Conv}, src::NamedTuple;
-                         filter = _ -> true, cache = Base.IdSet())
+function Flux.loadmodel!(dst::Union{GATConv, GATv2Conv}, src::NamedTuple; kw...)
     fnames = fieldnames(typeof(dst))
     if !haskey(src, :active) && length(src) == length(fnames) - 1 &&
        all(k -> k === :active || haskey(src, k), fnames)
         src = NamedTuple{fnames}(map(k -> k === :active ? dst.active : getfield(src, k), fnames))
     end
-    return invoke(Flux.loadmodel!, Tuple{Any, Any}, dst, src; filter, cache)
+    return invoke(Flux.loadmodel!, Tuple{Any, Any}, dst, src; kw...)
 end
 
 @doc raw"""

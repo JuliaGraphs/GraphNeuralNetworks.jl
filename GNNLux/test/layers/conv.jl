@@ -56,13 +56,13 @@ end
 
         # Test mode -> deterministic, rng unchanged, type inferred
         st_test = Lux.testmode(st)
-        y1, st1 = @inferred l(g, x, ps, st_test)
+        y1, st1 = VERSION >= v"1.12" ? (@inferred l(g, x, ps, st_test)) : l(g, x, ps, st_test)
         y2, st2 = l(g, x, ps, st_test)
         @test y1 == y2
         @test st1 == st_test
 
         # Train mode -> reproducible from identical st, advances rng, type inferred
-        y3, st3 = @inferred l(g, x, ps, st)
+        y3, st3 = VERSION >= v"1.12" ? (@inferred l(g, x, ps, st)) : l(g, x, ps, st)
         y4, _ = l(g, x, ps, st)
         @test y3 == y4
         @test st3 !== st

@@ -109,17 +109,10 @@ end
 
 ####################### GATConv ######################################
 
-"""
-    gat_conv(l, g, x, e = nothing; active::Bool = false, rng = nothing)
-
-Functional forward pass for [`GATConv`](@ref).
-
-Attention dropout is only applied when `active && l.dropout > 0`. Note that
-`active` defaults to `false` (unlike earlier versions where dropout was always
-applied when `l.dropout > 0`). Pass `rng` to use a specific RNG for dropout.
-"""
+# Attention dropout is applied only when `active && l.dropout > 0`.
+# `active` is required so callers explicitly control train/test mode.
 function gat_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} = nothing;
-                  active::Bool = false, rng::Union{Nothing, AbstractRNG} = nothing)
+                  active::Bool, rng::Union{Nothing, AbstractRNG} = nothing)
     check_num_nodes(g, x)
     @assert !((e === nothing) && (l.dense_e !== nothing)) "Input edge features required for this layer"
     @assert !((e !== nothing) && (l.dense_e === nothing)) "Input edge features were not specified in the layer constructor"
@@ -177,17 +170,10 @@ end
 
 ####################### GATv2Conv ######################################
 
-"""
-    gatv2_conv(l, g, x, e = nothing; active::Bool = false, rng = nothing)
-
-Functional forward pass for [`GATv2Conv`](@ref).
-
-Attention dropout is only applied when `active && l.dropout > 0`. Note that
-`active` defaults to `false` (unlike earlier versions where dropout was always
-applied when `l.dropout > 0`). Pass `rng` to use a specific RNG for dropout.
-"""
+# Attention dropout is applied only when `active && l.dropout > 0`.
+# `active` is required so callers explicitly control train/test mode.
 function gatv2_conv(l, g::AbstractGNNGraph, x, e::Union{Nothing, AbstractMatrix} = nothing;
-                    active::Bool = false, rng::Union{Nothing, AbstractRNG} = nothing)
+                    active::Bool, rng::Union{Nothing, AbstractRNG} = nothing)
     check_num_nodes(g, x)
     @assert !((e === nothing) && (l.dense_e !== nothing)) "Input edge features required for this layer"
     @assert !((e !== nothing) && (l.dense_e === nothing)) "Input edge features were not specified in the layer constructor"
