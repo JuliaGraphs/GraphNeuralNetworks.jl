@@ -103,7 +103,10 @@ function (l::GlobalAttentionPool)(g, x, ps, st)
     fgate = StatefulLuxLayer{true}(l.fgate, ps.fgate, _getstate(st, :fgate))
     ffeat = StatefulLuxLayer{true}(l.ffeat, ps.ffeat, _getstate(st, :ffeat))
     m = (; fgate, ffeat)
-    return GNNlib.global_attention_pool(m, g, x), st
+
+    y = GNNlib.global_attention_pool(m, g, x)
+    stnew = (; fgate = _getstate(fgate), ffeat = _getstate(ffeat))
+    return y, stnew
 end
 
 (l::GlobalAttentionPool)(g::GNNGraph) = GNNGraph(g, gdata = l(g, node_features(g), ps, st))
