@@ -706,6 +706,34 @@ end
     end
 end
 
+@testitem "remove_nodes, to_unidirected and is_bidirected GPU" setup=[GraphsTestModule] tags=[:gpu] begin
+    using .GraphsTestModule
+    dev = gpu_device(force=true)
+    cpu = cpu_device()
+    s = [1, 2, 3, 4, 4, 5]
+    t = [2, 1, 4, 3, 4, 1]
+    g = GNNGraph(s, t, Float32[1, 2, 3, 4, 5, 6], ndata = rand(Float32, 2, 5), edata = rand(Float32, 2, 6))
+    g_gpu = g |> dev
+
+    for f in (g -> remove_nodes(g, [2, 5]), to_unidirected)
+        gnew = f(g)
+        gnew_gpu = f(g_gpu)
+        @test get_device(edge_index(gnew_gpu)[1]) isa AbstractGPUDevice
+        @test gnew_gpu.num_nodes == gnew.num_nodes
+        @test cpu(edge_index(gnew_gpu)) == edge_index(gnew)
+        @test cpu(get_edge_weight(gnew_gpu)) ≈ get_edge_weight(gnew)
+        @test cpu(gnew_gpu.ndata.x) == gnew.ndata.x
+        @test cpu(gnew_gpu.edata.e) ≈ gnew.edata.e
+    end
+
+    @test !is_bidirected(g_gpu)
+    g_gpu = rand_graph(10, 20, bidirected = true) |> dev
+    @test is_bidirected(g_gpu)
+    g1, g2 = rand_edge_split(g_gpu, 0.5)
+    @test g1.num_edges == g2.num_edges == 10
+    @test negative_sample(g_gpu, num_neg_edges = 4).num_nodes == 10
+end
+
 @testitem "Graphs.Graph from GNNGraph" setup=[GraphsTestModule] begin
     using .GraphsTestModule
     for GRAPH_T in GRAPH_TYPES

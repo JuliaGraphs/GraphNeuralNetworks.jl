@@ -219,44 +219,26 @@ println(g_new)
 ```
 """
 function remove_nodes(g::GNNGraph{<:COO_T}, nodes_to_remove::AbstractVector)
-    nodes_to_remove = sort(union(nodes_to_remove))
     s, t = edge_index(g)
     w = get_edge_weight(g)
-    edata = g.edata
-    ndata = g.ndata
 
-    function find_edges_to_remove(nodes, nodes_to_remove)
-        return findall(node_id -> begin
-            idx = searchsortedlast(nodes_to_remove, node_id)
-            idx >= 1 && idx <= length(nodes_to_remove) && nodes_to_remove[idx] == node_id
-        end, nodes)
-    end
+    # Same approach as `getgraph`, so that it runs on the GPU as well
+    node_mask = fill_like(s, true, Bool, g.num_nodes)
+    node_mask[get_device(s)(unique(nodes_to_remove))] .= false
+    kept_nodes = findall(node_mask)                   # new node id -> old node id
+    new_node_id = cumsum(node_mask)                   # old node id -> new node id
+    kept_edges = findall(node_mask[s] .& node_mask[t])
 
-    edges_to_remove_s = find_edges_to_remove(s, nodes_to_remove)
-    edges_to_remove_t = find_edges_to_remove(t, nodes_to_remove)
-    edges_to_remove = union(edges_to_remove_s, edges_to_remove_t)
+    s = new_node_id[s[kept_edges]]
+    t = new_node_id[t[kept_edges]]
+    w = isnothing(w) ? nothing : w[kept_edges]
 
-    mask_edges_to_keep = trues(length(s))
-    mask_edges_to_keep[edges_to_remove] .= false
-    s = s[mask_edges_to_keep]
-    t = t[mask_edges_to_keep]
-
-    w = isnothing(w) ? nothing : getobs(w, mask_edges_to_keep)
-
-    for node in sort(nodes_to_remove, rev=true)
-        s[s .> node] .-= 1
-        t[t .> node] .-= 1
-    end
-
-    nodes_to_keep = setdiff(1:g.num_nodes, nodes_to_remove)
-    ndata = getobs(ndata, nodes_to_keep)
-    edata = getobs(edata, mask_edges_to_keep)
-    graph_indicator = isnothing(g.graph_indicator) ? nothing : g.graph_indicator[nodes_to_keep]
-
-    num_nodes = g.num_nodes - length(nodes_to_remove)
+    ndata = getobs(g.ndata, kept_nodes)
+    edata = getobs(g.edata, kept_edges)
+    graph_indicator = isnothing(g.graph_indicator) ? nothing : g.graph_indicator[kept_nodes]
 
     return GNNGraph((s, t, w),
-             num_nodes, length(s), g.num_graphs,
+             length(kept_nodes), length(kept_edges), g.num_graphs,
              graph_indicator,
              ndata, edata, g.gdata)
 end
@@ -542,10 +524,8 @@ keeps only an edge in one direction.
 function to_unidirected(g::GNNGraph{<:COO_T})
     s, t = edge_index(g)
     w = get_edge_weight(g)
-    idxs, _ = edge_encoding(s, t, g.num_nodes, directed = false)
-    snew, tnew = edge_decoding(idxs, g.num_nodes, directed = false)
 
-    g = GNNGraph((snew, tnew, w),
+    g = GNNGraph((min.(s, t), max.(s, t), w),
                  g.num_nodes, g.num_edges, g.num_graphs,
                  g.graph_indicator,
                  g.ndata, g.edata, g.gdata)
