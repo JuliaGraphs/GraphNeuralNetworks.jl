@@ -590,9 +590,9 @@ reverse edge.
 """
 function is_bidirected(g::GNNGraph)
     s, t = edge_index(g)
-    s1, t1 = sort_edge_index(s, t)
-    s2, t2 = sort_edge_index(t, s)
-    all((s1 .== s2) .& (t1 .== t2))
+    idx, _ = edge_encoding(s, t, g.num_nodes)
+    idx_rev, _ = edge_encoding(t, s, g.num_nodes)
+    return sort(idx) == sort(idx_rev)
 end
 
 """
