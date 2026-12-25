@@ -79,6 +79,27 @@ end
             [fill(1, 10); fill(2, 4); fill(3, 7); fill(4, 10); fill(5, 4); fill(6, 7)]
         @test g123123.num_graphs == 6
     end
+
+    @testset "gradient (#594)" begin
+        # Empty graphs (exact repro from #594)
+        g1 = GNNGraph([1, 2, 3], [2, 3, 4])
+        g2 = GNNGraph([1, 2, 3], [2, 4, 5])
+        dx = gradient(1.0) do x
+            gs = MLUtils.batch([g1, g2])
+            return sum(gs.num_nodes)
+        end[1]
+        @test dx === nothing
+
+        # With differentiable node features
+        x1 = Float32[1 2 3 4]
+        x2 = Float32[5 6 7 8 9]
+        dx1, dx2 = gradient(x1, x2) do x1, x2
+            gb = MLUtils.batch([GNNGraph(g1; ndata = x1), GNNGraph(g2; ndata = x2)])
+            return sum(node_features(gb))
+        end
+        @test dx1 ≈ ones(Float32, size(x1))
+        @test dx2 ≈ ones(Float32, size(x2))
+    end
 end
 
 @testitem "unbatch" setup=[GraphsTestModule] begin

@@ -87,7 +87,9 @@ cat_features(xs::AbstractVector{Nothing}) = nothing
 cat_features(xs::AbstractVector{<:Number}) = xs
 
 function cat_features(xs::AbstractVector{<:NamedTuple})
-    symbols = [sort(collect(keys(x))) for x in xs]
+    symbols = CRC.ignore_derivatives() do
+        [sort(collect(keys(x))) for x in xs]
+    end
     all(y -> y == symbols[1], symbols) ||
         @error "cannot concatenate feature data with different keys"
     length(xs) == 1 && return xs[1]
@@ -109,9 +111,12 @@ end
 # end
 
 function cat_features(xs::AbstractVector{<:Dict})
-    _allkeys = [sort(collect(keys(x))) for x in xs]
-    _keys = union(_allkeys...)
+    _keys = CRC.ignore_derivatives() do
+        _allkeys = [sort(collect(keys(x))) for x in xs]
+        union(_allkeys...)
+    end
     length(xs) == 1 && return xs[1]
+    isempty(_keys) && return CRC.ignore_derivatives(() -> Dict{Symbol, Any}())
 
     # concatenate 
     return Dict([k => cat_features([x[k] for x in xs if haskey(x, k)]) for k in _keys]...)
