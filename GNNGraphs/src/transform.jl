@@ -226,7 +226,7 @@ function remove_nodes(g::GNNGraph{<:COO_T}, nodes_to_remove::AbstractVector)
     node_mask = fill_like(s, true, Bool, g.num_nodes)
     node_mask[get_device(s)(unique(nodes_to_remove))] .= false
     kept_nodes = findall(node_mask)                   # new node id -> old node id
-    new_node_id = cumsum(node_mask)                   # old node id -> new node id
+    new_node_id = eltype(s).(cumsum(node_mask))       # old node id -> new node id
     kept_edges = findall(node_mask[s] .& node_mask[t])
 
     s = new_node_id[s[kept_edges]]

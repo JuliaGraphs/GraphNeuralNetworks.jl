@@ -400,6 +400,10 @@ end
             @test ndata_new == ndatatest
             @test edata_new == edatatest
 
+            # the index type is kept
+            g32 = GNNGraph(Int32.(s), Int32.(t), num_nodes = 5, graph_type = GRAPH_T)
+            @test eltype(edge_index(remove_nodes(g32, [1]))[1]) == Int32
+
             # multiple nodes
             s = [1, 5, 2, 3]
             t = [2, 3, 4, 5]
