@@ -143,7 +143,8 @@ end
 
 ### DENSE ####################
 
-to_dense(A::AbstractSparseMatrix, x...; kws...) = to_dense(collect(A), x...; kws...)
+to_dense(A::AbstractSparseMatrix, ::Nothing = nothing; kws...) = to_dense(collect(A), nothing; kws...)
+to_dense(A::AbstractSparseMatrix, ::Type{T}; kws...) where {T} = to_dense(collect(A), T; kws...)
 
 to_dense(A::ADJMAT_T, ::Nothing = nothing; kws...) = to_dense(A, eltype(A); kws...)
 
