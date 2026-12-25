@@ -4,9 +4,9 @@ using Graphs
 using GNNGraphs
 using SimpleWeightedGraphs
 
-function GNNGraphs.GNNGraph(g::T; kws...) where 
-                 {T <: Union{SimpleWeightedGraph, SimpleWeightedDiGraph}}
-   return GNNGraph(g.weights, kws...)
-end
+GNNGraphs.GNNGraph(g::SimpleWeightedGraph; kws...) = GNNGraph(g.weights; kws...)
+
+# SimpleWeightedGraphs stores the weights as `weights[dst, src]`
+GNNGraphs.GNNGraph(g::SimpleWeightedDiGraph; kws...) = GNNGraph(permutedims(g.weights); kws...)
 
 end #module
