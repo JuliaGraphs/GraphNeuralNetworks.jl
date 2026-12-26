@@ -164,6 +164,7 @@ idx[:, 1]   # [3, 4]
 ```
 """
 function topk_nodes(g::GNNGraph, x::AbstractMatrix, k::Int; rev::Bool = true, sortby::Union{Nothing, Int} = nothing)
+    @assert size(x, 2) == g.num_nodes
     D = size(x, 1)
     idx, local_idx = ignore_derivatives() do
         v = graph_indicator(g)
