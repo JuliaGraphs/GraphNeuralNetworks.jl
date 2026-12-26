@@ -273,11 +273,12 @@ function nn_conv(l, g::AbstractGNNGraph, x, e)
 end
 
 function nn_conv_message(l, xi, xj, e)
+    nout = size(l.weight, 1)
     nin, nedges = size(xj)
-    W = reshape(l.nn(e), (:, nin, nedges))
+    W = reshape(l.nn(e), (nout, nin, nedges))
     xj = reshape(xj, (nin, 1, nedges)) # needed by batched_mul
     m = NNlib.batched_mul(W, xj)
-    return reshape(m, :, nedges)
+    return reshape(m, nout, nedges)
 end
 
 ####################### SAGEConv ######################################
