@@ -577,6 +577,15 @@ end
         @test de ≈ Float32[0 1 1 1; 0 1 1 1]
         @test du ≈ Float32[1, 1]
 
+        # Pre-built graph gradient check (including edge weights)
+        g_pre = GNNGraph(s, t, w; ndata = (; x), edata = (; e), gdata = (; u), graph_type = :coo)
+        dg = gradient(g_pre) do g
+            g2 = remove_self_loops(g)
+            sum(g2.ndata.x) + sum(get_edge_weight(g2)) + sum(g2.edata.e) + sum(g2.gdata.u)
+        end[1]
+        @test dg.graph[3] ≈ Float32[0, 1, 1, 1]
+        @test dg.edata._data[:e] ≈ Float32[0 1 1 1; 0 1 1 1]
+
         for GRAPH_T in (:sparse, :dense)
             A = Float32[1 2 0
                         0 3 4

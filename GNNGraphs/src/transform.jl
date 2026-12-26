@@ -1059,17 +1059,18 @@ end
 
 function _unslice_datastore_tangent(dy_ds, orig_ds::DataStore, mask::AbstractVector{Bool})
     dy_ds = CRC.unthunk(dy_ds)
-    if dy_ds isa CRC.AbstractZero
-        return dy_ds
-    end
-    dy_dict = CRC.unthunk(dy_ds._data)
-    if dy_dict isa CRC.AbstractZero
+    if dy_ds === nothing || dy_ds isa CRC.AbstractZero
         return CRC.ZeroTangent()
     end
-    new_dict = Dict{Symbol, Any}()
+    dy_data = dy_ds isa CRC.Tangent ? CRC.backing(dy_ds)._data : dy_ds._data
+    dy_dict = CRC.unthunk(dy_data)
+    if dy_dict === nothing || dy_dict isa CRC.AbstractZero
+        return CRC.ZeroTangent()
+    end
+    new_dict = Dict{Any, Any}()
     for (k, dv) in dy_dict
         dv = CRC.unthunk(dv)
-        if dv isa CRC.AbstractZero
+        if dv === nothing || dv isa CRC.AbstractZero
             continue
         elseif dv isa AbstractArray && haskey(orig_ds._data, k)
             orig_v = orig_ds._data[k]
@@ -1078,7 +1079,7 @@ function _unslice_datastore_tangent(dy_ds, orig_ds::DataStore, mask::AbstractVec
             new_dict[k] = dv
         end
     end
-    return CRC.Tangent{DataStore}(_n = CRC.NoTangent(), _data = new_dict)
+    return (;_n = nothing, _data = new_dict)
 end
 
 function CRC.rrule(::typeof(remove_self_loops), g::GNNGraph{<:COO_T})
@@ -1100,6 +1101,7 @@ function CRC.rrule(::typeof(remove_self_loops), g::GNNGraph{<:COO_T})
             return (CRC.NoTangent(), CRC.ZeroTangent())
         end
         dgraph = CRC.unthunk(dy.graph)
+        dgraph isa CRC.Tangent && (dgraph = CRC.backing(dgraph))
         dw_orig = if !isnothing(w) && dgraph isa Tuple && length(dgraph) == 3
             dw = CRC.unthunk(dgraph[3])
             dw isa AbstractArray ? _unslice_edge_array(dw, mask_old_loops, length(w)) : CRC.NoTangent()
