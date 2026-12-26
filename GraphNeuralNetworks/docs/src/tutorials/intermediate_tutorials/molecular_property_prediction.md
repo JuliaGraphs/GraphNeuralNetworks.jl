@@ -110,20 +110,23 @@ where ``\phi_e``, ``\phi_x`` and ``\phi_h`` are small neural networks. The posit
 - the features ``\mathbf{h}_i'`` are **invariant**: they do not change;
 - the coordinates ``\mathbf{x}_i'`` are **equivariant**: they are rotated, reflected and translated together with the input.
 
-We can check this numerically. We take a random orthogonal matrix `Q`, which is a rotation or a reflection, and a translation `t`:
+We can check this numerically. The `Q` factor of a QR decomposition of a random matrix is a random rotation, and flipping the sign of one axis turns it into a reflection. We apply this reflection `Q`, with ``\det Q = -1``, and a translation `t`:
 
 ```@example qm9
 g = geometric_graph(mol)
-Q = Matrix(qr(randn(Float32, 3, 3)).Q)
+Q = Matrix(qr(randn(Float32, 3, 3)).Q) * Diagonal(Float32[1, 1, -1])
 t = randn(Float32, 3)
 
 layer = EGNNConv(5 => 5, 16; residual = true)
 h1, x1 = layer(g, g.z, g.x)
 h2, x2 = layer(g, g.z, Q * g.x .+ t)
 
-(invariant_features = isapprox(h1, h2; rtol = 1e-3),
+(det_Q = det(Q),
+ invariant_features = isapprox(h1, h2; rtol = 1e-3),
  equivariant_coordinates = isapprox(Q * x1 .+ t, x2; rtol = 1e-3))
 ```
+
+Since `Q` combines a random rotation with a reflection, the check covers both at once.
 
 ## Model
 
