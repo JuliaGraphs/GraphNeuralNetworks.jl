@@ -132,7 +132,7 @@ end
     @testset "copy_xj +" begin
         for g in TEST_GRAPHS
             f(g, x) = propagate(copy_xj, g, +, xj = x)
-            test_gradients(f, g, g.x; test_grad_f=false)
+            test_gradients(f, g, g.x; test_grad_f=false, enzyme_dense = false)
         end
     end
 

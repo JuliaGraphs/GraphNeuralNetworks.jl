@@ -116,7 +116,9 @@ struct GNNGraph{T <: Union{COO_T, ADJMAT_T}} <: AbstractGNNGraph{T}
     is_coalesced::Bool # only for :coo, true if the graph is coalesced, i.e., no multi edges and indices ordered by target, then source
 end
 
-# GNNGraph constructor setting the is_coalesced field to false
+# GNNGraph constructor setting the is_coalesced field to false.
+# Callers pass an already validated `graph_indicator`; checking it here breaks Enzyme
+# on Julia 1.13 (see test/enzyme.jl).
 function GNNGraph(graph::T,
                   num_nodes::Int,
                   num_edges::Int,
@@ -125,9 +127,6 @@ function GNNGraph(graph::T,
                   ndata::DataStore,
                   edata::DataStore,
                   gdata::DataStore) where {T <: Union{COO_T, ADJMAT_T}}
-    if !isnothing(graph_indicator)
-        _check_index_eltype(eltype(graph_indicator))
-    end
     return GNNGraph{T}(graph, num_nodes, num_edges, num_graphs,
                        graph_indicator, ndata, edata, gdata, false)
 end

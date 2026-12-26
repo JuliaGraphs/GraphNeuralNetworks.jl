@@ -41,3 +41,29 @@ end
     gfd = ngradient(x -> loss(x, g), x)[1]
     @test grad ≈ gfd rtol = 1e-4
 end
+
+@testitem "Enzyme differentiates through graph transforms" setup=[GraphsTestModule] begin
+    using .GraphsTestModule
+    using Enzyme: Enzyme, Const, Reverse
+    import NNlib
+
+    # Transforms rebuild the graph through the positional `GNNGraph` constructor,
+    # where a branch on `graph_indicator` made Enzyme fail on Julia 1.13.
+    rng = MersenneTwister(17)
+    function loss(x, w, g)
+        g = add_self_loops(set_edge_weight(g, w))
+        s, _ = edge_index(g)
+        return sum(abs2, NNlib.gather(x, s) .* get_edge_weight(g)')
+    end
+    for graph_type in (:coo, :sparse)
+        g = rand_graph(rng, 6, 10; graph_type)
+        x = randn(rng, 3, g.num_nodes)
+        w = rand(rng, g.num_edges)
+        # Runtime activity, as Flux's Enzyme backend uses: the rebuilt graph holds
+        # both the active `w` and constant fields of `g`.
+        grad = Enzyme.gradient(Enzyme.set_runtime_activity(Reverse), loss, x, w, Const(g))
+        gfd = ngradient((x, w) -> loss(x, w, g), x, w)
+        @test grad[1] ≈ gfd[1] rtol = 1e-6
+        @test grad[2] ≈ gfd[2] rtol = 1e-6
+    end
+end
