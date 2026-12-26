@@ -82,13 +82,13 @@
         x = Float32[5 2 0 4 7 1
                     1 3 9 4 2 6]
 
-        y, idx = topk_nodes(g, x, 3; sortby = 2)
+        y, idx = @inferred topk_nodes(g, x, 3; sortby = 2)
         @test y isa Array{Float32, 3}
         @test y[:, :, 1] == [0 4 2; 9 4 3]
         @test y[:, :, 2] == [1 7 0; 6 2 0]
         @test idx == [3 2; 4 1; 2 0]
 
-        y, idx = topk_nodes(g, x, 3)
+        y, idx = @inferred topk_nodes(g, x, 3)
         @test y[:, :, 1] == [5 4 2; 9 4 3]
         @test y[:, :, 2] == [7 1 0; 6 2 0]
         @test idx[:, :, 1] == [1 4 2; 3 4 2]

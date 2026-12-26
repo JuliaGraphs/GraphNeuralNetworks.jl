@@ -148,6 +148,8 @@ Return the selected features, of size `(D, k, g.num_graphs)`, and the indices of
 the nodes within each graph, of size `(k, g.num_graphs)` or, if `sortby = nothing`,
 `(D, k, g.num_graphs)`. Graphs with fewer than `k` nodes are padded with zeros, in both the features and the indices.
 
+All graphs are padded to the size of the largest one, so batches mixing very large
+and very small graphs use more memory.
 # Examples
 
 ```julia
@@ -165,7 +167,8 @@ function topk_nodes(g::GNNGraph, x::AbstractMatrix, k::Int; rev::Bool = true, so
     D = size(x, 1)
     idx, local_idx = ignore_derivatives() do
         v = graph_indicator(g)
-        num_nodes = scatter(+, ones_like(v, Int32), v; dstsize = (g.num_graphs,))
+        num_nodes = similar(x, Int32, g.num_graphs)
+        num_nodes .= scatter(+, ones_like(v, Int32), v; dstsize = (g.num_graphs,))
         offsets = cumsum(num_nodes) .- num_nodes
         len = max(k, maximum(num_nodes))
 
@@ -178,7 +181,7 @@ function topk_nodes(g::GNNGraph, x::AbstractMatrix, k::Int; rev::Bool = true, so
         empty = fill!(similar(keys, 1, size(keys, 2)), padvalue)
         padded = vcat(keys, empty)[slots, :]
         perm = sortperm(padded; dims = 1, rev)[1:k, :, :]
-        perm = mod1.(perm, length(slots)) # `slots` is the same for all features
+        perm = mod1.(perm, length(slots))
         slots[perm], positions[perm]
     end
 
