@@ -78,7 +78,9 @@ to its `k` closest `points`.
 # Arguments
 
 - `points`: A num_features × num_nodes matrix storing the Euclidean positions of the nodes.
-- `k`: The number of neighbors considered in the kNN algorithm.
+- `k`: The number of neighbors considered in the kNN algorithm (`k >= 0`). Each graph (or the
+       single graph when `graph_indicator === nothing`) must have at least `k + 1` nodes
+       when `self_loops = false`, or `k` nodes when `self_loops = true`.
 - `graph_indicator`: Either nothing or a vector containing the graph assignment of each node, 
                      in which case the returned graph will be a batch of graphs. 
 - `self_loops`: If `true`, consider the node itself among its `k` nearest neighbors, in which
@@ -114,13 +116,15 @@ function knn_graph(points::AbstractMatrix, k::Int;
                    self_loops = false,
                    dir = :in,
                    kws...)
+    k >= 0 || throw(ArgumentError("k must be non-negative, got k=$k"))
     if graph_indicator !== nothing
         d, n = size(points)
         @assert graph_indicator isa AbstractVector{<:Integer}
         @assert length(graph_indicator) == n
-        # All graphs in the batch must have at least k nodes. 
+        # All graphs in the batch must have at least k nodes (k + 1 when self_loops = false).
+        min_nodes = self_loops ? k : k + 1
         cm = StatsBase.countmap(graph_indicator)
-        @assert all(values(cm) .>= k)
+        @assert all(values(cm) .>= min_nodes) lazy"All graphs in the batch must have at least $min_nodes nodes (for k=$k, self_loops=$self_loops)."
 
         # Make sure that the distance between points in different graphs
         # is always larger than any distance within the same graph.

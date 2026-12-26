@@ -936,8 +936,10 @@ end
 
 function Base.show(io::IO, l::GATConv)
     (in, ein), out = l.channel
-    print(io, "GATConv(", ein == 0 ? in : (in, ein), " => ", out ÷ l.heads)
+    print(io, "GATConv(", ein == 0 ? in : (in, ein), " => ", out)
     l.σ == identity || print(io, ", ", l.σ)
+    l.heads == 1 || print(io, ", heads=", l.heads)
+    l.concat || print(io, ", concat=", l.concat)
     print(io, ", negative_slope=", l.negative_slope)
     print(io, ")")
 end
@@ -1094,8 +1096,10 @@ end
 
 function Base.show(io::IO, l::GATv2Conv)
     (in, ein), out = l.channel
-    print(io, "GATv2Conv(", ein == 0 ? in : (in, ein), " => ", out ÷ l.heads)
+    print(io, "GATv2Conv(", ein == 0 ? in : (in, ein), " => ", out)
     l.σ == identity || print(io, ", ", l.σ)
+    l.heads == 1 || print(io, ", heads=", l.heads)
+    l.concat || print(io, ", concat=", l.concat)
     print(io, ", negative_slope=", l.negative_slope)
     print(io, ")")
 end
