@@ -76,5 +76,57 @@
         @test z[:, 1:2] ≈ NNlib.softmax(e2[:, 1:2], dims = 2)
         @test z[:, 3:4] ≈ NNlib.softmax(e2[:, 3:4], dims = 2)
     end
+
+    @testset "topk_nodes" begin
+        g = MLUtils.batch([rand_graph(4, 6), rand_graph(2, 2)])
+        x = Float32[5 2 0 4 7 1
+                    1 3 9 4 2 6]
+
+        y, idx = @inferred topk_nodes(g, x, 3; sortby = 2)
+        @test y isa Array{Float32, 3}
+        @test y[:, :, 1] == [0 4 2; 9 4 3]
+        @test y[:, :, 2] == [1 7 0; 6 2 0]
+        @test idx == [3 2; 4 1; 2 0]
+
+        y, idx = @inferred topk_nodes(g, x, 3)
+        @test y[:, :, 1] == [5 4 2; 9 4 3]
+        @test y[:, :, 2] == [7 1 0; 6 2 0]
+        @test idx[:, :, 1] == [1 4 2; 3 4 2]
+        @test idx[:, :, 2] == [1 2 0; 2 1 0]
+
+        y, idx = topk_nodes(g, x, 1; rev = false, sortby = 1)
+        @test y[:, 1, :] == [0 1; 9 6]
+        @test idx == [3 2]
+
+        y, _ = topk_nodes(g, -x, 3; sortby = 2)
+        @test y[:, :, 2] == [-7 -1 0; -2 -6 0]
+
+        for sortby in (nothing, 2)
+            f(g, x) = topk_nodes(g, x, 3; sortby)[1] .^ 2
+            test_gradients(f, g, x; test_grad_f = false)
+        end
+    end
+end
+
+
+@testitem "utils GPU" setup=[TestModuleGNNlib] tags=[:gpu] begin
+    
+    @testset "topk_nodes" begin
+        using .TestModuleGNNlib
+        g = MLUtils.batch([rand_graph(4, 6), rand_graph(2, 2)])
+        x = Float32[5 2 0 4 7 1
+                    1 3 9 4 2 6]            
+        dev = gpu_device(force = true)
+
+        for sortby in (nothing, 2)
+            y, idx = topk_nodes(g, x, 3; sortby)
+            y_gpu, idx_gpu = topk_nodes(g |> dev, x |> dev, 3; sortby)
+            @test Array(y_gpu) == y
+            @test Array(idx_gpu) == idx
+
+            f(g, x) = topk_nodes(g, x, 3; sortby)[1] .^ 2
+            @test test_gradients(f, g, x; test_gpu = true, test_grad_f = false)
+        end
+    end
 end
 
