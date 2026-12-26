@@ -72,7 +72,8 @@ export global_pool,
        global_attention_pool,
        set2set_pool,
        topk_pool,
-       topk_index
+       topk_index,
+       weight_and_sum_pool
 
 # include("layers/heteroconv.jl") # no functional part at the moment
 
