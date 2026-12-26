@@ -95,8 +95,8 @@ function cat_features(xs::AbstractVector{<:NamedTuple})
     length(xs) == 1 && return xs[1]
 
     # concatenate
-    syms = symbols[1]
-    NamedTuple(k => cat_features([x[k] for x in xs]) for k in syms)
+    syms = Tuple(symbols[1])
+    NamedTuple{syms}(map(k -> cat_features([x[k] for x in xs]), syms))
 end
 
 # function cat_features(xs::AbstractVector{Dict{Symbol, T}}) where {T}

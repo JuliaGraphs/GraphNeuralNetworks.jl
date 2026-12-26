@@ -81,7 +81,7 @@ end
     end
 
     @testset "gradient (#594)" begin
-        # Empty graphs (exact repro from #594)
+        # No-feature smoke test
         g1 = GNNGraph([1, 2, 3], [2, 3, 4])
         g2 = GNNGraph([1, 2, 3], [2, 4, 5])
         dx = gradient(1.0) do x
@@ -90,15 +90,33 @@ end
         end[1]
         @test dx === nothing
 
-        # With differentiable node features
+        # With differentiable node, edge, and graph features
         x1 = Float32[1 2 3 4]
         x2 = Float32[5 6 7 8 9]
-        dx1, dx2 = gradient(x1, x2) do x1, x2
-            gb = MLUtils.batch([GNNGraph(g1; ndata = x1), GNNGraph(g2; ndata = x2)])
-            return sum(node_features(gb))
+        e1 = Float32[1 2 3]
+        e2 = Float32[4 5 6]
+        u1 = Float32[1.0]
+        u2 = Float32[2.0]
+        dx1, dx2, de1, de2, du1, du2 = gradient(x1, x2, e1, e2, u1, u2) do x1, x2, e1, e2, u1, u2
+            gb = MLUtils.batch([
+                GNNGraph(g1; ndata = x1, edata = e1, gdata = u1),
+                GNNGraph(g2; ndata = x2, edata = e2, gdata = u2),
+            ])
+            return sum(node_features(gb)) + sum(edge_features(gb)) + sum(graph_features(gb))
         end
         @test dx1 ≈ ones(Float32, size(x1))
         @test dx2 ≈ ones(Float32, size(x2))
+        @test de1 ≈ ones(Float32, size(e1))
+        @test de2 ≈ ones(Float32, size(e2))
+        @test du1 ≈ ones(Float32, size(u1))
+        @test du2 ≈ ones(Float32, size(u2))
+
+        # Vector of NamedTuples
+        da, db = gradient(Float32[1, 2], Float32[3, 4]) do a, b
+            return sum(GNNGraphs.cat_features([(a = a,), (a = b,)]).a)
+        end
+        @test da ≈ Float32[1, 1]
+        @test db ≈ Float32[1, 1]
     end
 end
 
