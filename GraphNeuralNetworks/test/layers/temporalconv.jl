@@ -178,11 +178,8 @@ end
     y, h = cell(g, g.x)
     @test y === h
     @test size(h) == (out_channel, g.num_nodes)
-    # Enzyme is skipped: the cell's diffusion convolution (`d_conv`) builds the
-    # transposed graph with the keyword `GNNGraph` constructor, whose locals are
-    # union-typed across its `graph_type` branches, and Enzyme fails there with an
-    # IllegalTypeAnalysisException (it does not treat `ignore_derivatives` as
-    # inactive). Zygote only.
+    # Enzyme is skipped: compiling the cell's gradient triggers an LLVM ADCE crash
+    # on Julia 1.13 (the underlying `DConv` layer passes with Enzyme). Zygote only.
     # with no initial state
     test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
     # with initial state

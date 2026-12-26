@@ -258,7 +258,7 @@ function Graphs.adjacency_matrix(g::GNNGraph, T::DataType = eltype(g); dir = :ou
         A, n, m = to_dense(g.graph, T; num_nodes = g.num_nodes, weighted)
     end
     @assert size(A) == (n, n)
-    return dir == :out ? A : A'
+    return dir == :out ? A : permutedims(A)
 end
 
 
@@ -339,22 +339,28 @@ or a vector.
                 Default `true`.
 
 """
-function Graphs.degree(g::GNNGraph{<:COO_T}, T::TT = nothing; dir = :out,
-                       edge_weight = true) where {
-                                                  TT <: Union{Nothing, Type{<:Number}}}
+function Graphs.degree(g::GNNGraph{<:COO_T}, ::Type{T}; dir = :out,
+                       edge_weight = true) where {T <: Number}
     s, t = edge_index(g)
-
-    ew = _get_edge_weight(g, edge_weight)
-    
-    T = if isnothing(T)
-            if !isnothing(ew)
-                eltype(ew)
-            else
-                eltype(s)
-            end
-        else 
-            T
+    T_s = _graph_scalar_eltype(T)
+    if edge_weight isa Bool
+        w = get_edge_weight(g)
+        if edge_weight && w !== nothing
+            return _degree((s, t), T_s, dir, w, g.num_nodes)
+        else
+            return _degree((s, t), T_s, dir, ones_like(s, T_s), g.num_nodes)
         end
+    else
+        ew = _get_edge_weight(g, edge_weight)
+        return _degree((s, t), T_s, dir, ew, g.num_nodes)
+    end
+end
+
+function Graphs.degree(g::GNNGraph{<:COO_T}, ::Nothing = nothing; dir = :out,
+                       edge_weight = true)
+    s, t = edge_index(g)
+    ew = _get_edge_weight(g, edge_weight)
+    T = !isnothing(ew) ? eltype(ew) : eltype(s)
     T = _graph_scalar_eltype(T)
     return _degree((s, t), T, dir, ew, g.num_nodes)
 end
