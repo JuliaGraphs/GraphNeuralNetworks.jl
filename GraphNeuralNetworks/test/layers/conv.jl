@@ -398,6 +398,26 @@ end
         @test size(l(g, g.x, g.e)) == (D_OUT, g.num_nodes)
         test_gradients(l, g, g.x, g.e, rtol = RTOL_HIGH)
     end
+
+    @testset "no edges" begin
+        x = randn(Float32, D_IN, 3)
+        e = zeros(Float32, edim, 0)
+        for graph_type in GRAPH_TYPES
+            g = GNNGraph(Int[], Int[]; num_nodes = 3, graph_type, ndata = x, edata = e)
+            for nn_edge in (
+                Dense(edim, D_OUT * D_IN),
+                Chain(Dense(edim, D_OUT * D_IN), Base.Fix2(reshape, (D_OUT, D_IN, :))),
+            )
+                for bias in (true, false)
+                    l = NNConv(D_IN => D_OUT, nn_edge, tanh; bias, aggr = +)
+                    expected = l.σ.(l.weight * x .+ (bias ? l.bias : false))
+                    @test l(g, g.x, g.e) ≈ expected
+                    @test l(g).ndata.x ≈ expected
+                    test_gradients(l, g, g.x, g.e, rtol = RTOL_HIGH)
+                end
+            end
+        end
+    end
 end
 
 @testitem "NNConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin

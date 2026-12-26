@@ -285,6 +285,44 @@
         @test dx.B ≈ dxref.B
 
         @test_throws ArgumentError layers(rand_bipartite_heterograph((nA, nB), 4), x)
+
+        @testset "empty relations" begin
+            etAB = (:A, :to, :B)
+            etBA = (:B, :to, :A)
+            etCA = (:C, :to, :A)
+            etAC = (:A, :to, :C)
+            g_empty = GNNHeteroGraph((etAB => ([1, 2], [3, 4]),
+                                      etBA => (Int[], Int[]),
+                                      etCA => (Int[], Int[]),
+                                      etAC => (Int[], Int[]));
+                                     num_nodes = Dict(:A => 3, :B => 5, :C => 0),
+                                     edata = Dict(etAB => rand(Float32, de, 2),
+                                                  etBA => zeros(Float32, de, 0),
+                                                  etCA => zeros(Float32, de, 0),
+                                                  etAC => zeros(Float32, de, 0)))
+            x_empty = (A = rand(Float32, din, 3),
+                       B = rand(Float32, din, 5),
+                       C = zeros(Float32, din, 0))
+            layers_empty = HeteroGraphConv(
+                [et => NNConv(din => dout, Dense(de => dout * din), tanh)
+                 for et in g_empty.etypes])
+            y_empty = layers_empty(g_empty, x_empty)
+            @test size(y_empty.A) == (dout, 3)
+            @test size(y_empty.B) == (dout, 5)
+            @test size(y_empty.C) == (dout, 0)
+
+            lBA = layers_empty.layers[findfirst(==(etBA), layers_empty.etypes)]
+            lCA = layers_empty.layers[findfirst(==(etCA), layers_empty.etypes)]
+            expected_A = lBA.σ.(lBA.weight * x_empty.A .+ lBA.bias) .+
+                         lCA.σ.(lCA.weight * x_empty.A .+ lCA.bias)
+            @test y_empty.A ≈ expected_A
+
+            f_empty(x) = sum(sum, layers_empty(g_empty, x))
+            dx_empty = gradient(f_empty, x_empty)[1]
+            _, (ndx_empty,) = finitediff_withgradient(f_empty, x_empty)
+            @test dx_empty.A ≈ ndx_empty.A rtol = 1e-3
+            @test dx_empty.B ≈ ndx_empty.B rtol = 1e-3
+        end
     end
 
     @testset "GMMConv" begin
