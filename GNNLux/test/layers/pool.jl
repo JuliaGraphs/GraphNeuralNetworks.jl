@@ -38,9 +38,19 @@
 
             ps, st = LuxCore.setup(rng, l)
             u, _ = l(g, g.ndata.x, ps, st)
-            x1 = g.ndata.x[:, 1:n]
-            w1, _ = l.dense_layer(x1, ps.dense_layer, st.dense_layer)
-            @test u[:, 1] ≈ vec(sum(w1 .* x1, dims = 2))
+            for i in 1:ng
+                nodes = (i - 1) * n + 1 : i * n
+                xi = g.ndata.x[:, nodes]
+                wi, _ = l.dense_layer(xi, ps.dense_layer, st.dense_layer)
+                @test u[:, i] ≈ vec(sum(wi .* xi, dims = 2))
+            end
+            
+            l = WeightAndSumPool(Chain(BatchNorm(chin), Dense(chin => 1, sigmoid)))
+            ps, st = LuxCore.setup(rng, l)
+            _, st_new = l(g, g.ndata.x, ps, st)
+
+            @test st_new.dense_layer.layer_1.running_mean !=
+            st.dense_layer.layer_1.running_mean
         end
 
 
