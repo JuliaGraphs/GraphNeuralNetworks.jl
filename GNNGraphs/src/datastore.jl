@@ -71,7 +71,7 @@ struct DataStore
 end
 
 DataStore(data) = DataStore(-1, data)
-DataStore(n::Int, data::NamedTuple) = DataStore(n, Dict{Symbol, Any}(pairs(data)))
+DataStore(n::Int, data::NamedTuple) = DataStore(n, Dict{Symbol, Any}(map(k -> k => data[k], keys(data))...))
 DataStore(n::Int, data) = DataStore(n, Dict{Symbol, Any}(data))
 
 DataStore(; kws...) = DataStore(-1; kws...)
