@@ -134,6 +134,63 @@ function broadcast_edges(g::GNNGraph, x)
     return gather(x, gi)
 end
 
+
+"""
+    topk_nodes(g, x, k; rev = true, sortby = nothing)
+
+For each graph in `g`, select the `k` nodes with the largest features `x`
+(the smallest if `rev = false`).
+
+If `sortby` is an integer, nodes are sorted by that feature. If it is `nothing`,
+each feature is sorted independently.
+
+Return the selected features, of size `(D, k, g.num_graphs)`, and the indices of
+the nodes within each graph, of size `(k, g.num_graphs)` or, if `sortby = nothing`,
+`(D, k, g.num_graphs)`. Graphs with fewer than `k` nodes are padded with zeros, in both the features and the indices.
+
+# Examples
+
+```julia
+g = rand_graph(4, 6)
+x = Float32[5 2 0 4
+            1 3 9 4]
+
+y, idx = topk_nodes(g, x, 2; sortby = 2)
+
+y[:, :, 1]  # [0 4; 9 4]
+idx[:, 1]   # [3, 4]
+```
+"""
+function topk_nodes(g::GNNGraph, x::AbstractMatrix, k::Int; rev::Bool = true, sortby::Union{Nothing, Int} = nothing)
+    D = size(x, 1)
+    idx, local_idx = ignore_derivatives() do
+        v = graph_indicator(g)
+        num_nodes = scatter(+, ones_like(v, Int32), v; dstsize = (g.num_graphs,))
+        offsets = cumsum(num_nodes) .- num_nodes
+        len = max(k, maximum(num_nodes))
+
+        isnode = (1:len) .<= num_nodes'
+        slots = ifelse.(isnode, (1:len) .+ offsets', g.num_nodes + 1)
+        positions = ifelse.(isnode, 1:len, 0)
+
+        keys = permutedims(sortby === nothing ? x : x[sortby:sortby, :])
+        padvalue = rev ? typemin(eltype(keys)) : typemax(eltype(keys))
+        empty = fill!(similar(keys, 1, size(keys, 2)), padvalue)
+        padded = vcat(keys, empty)[slots, :]
+        perm = sortperm(padded; dims = 1, rev)[1:k, :, :]
+        perm = mod1.(perm, length(slots)) # `slots` is the same for all features
+        slots[perm], positions[perm]
+    end
+
+    xpad = hcat(x, zeros_like(x, (D, 1)))
+    if sortby === nothing
+        idx = permutedims(idx, (3, 1, 2))
+        y = gather(vec(xpad), (idx .- 1) .* D .+ (1:D))
+        return y, permutedims(local_idx, (3, 1, 2))
+    end
+    return gather(xpad, idx[:, :, 1]), local_idx[:, :, 1]
+end
+
 expand_srcdst(g::AbstractGNNGraph, x) = throw(ArgumentError("Invalid input type, expected matrix or tuple of matrices."))
 expand_srcdst(g::AbstractGNNGraph, x::AbstractMatrix) = (x, x)
 expand_srcdst(g::AbstractGNNGraph, x::Tuple{<:AbstractMatrix, <:AbstractMatrix}) = x
