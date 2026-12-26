@@ -50,6 +50,16 @@
 
         loss_dl(A) = sum(abs2, add_self_loops(GNNGraph(A, graph_type = :dense)).graph)
         @test mooncake_gradient(loss_dl, copy(A))≈2 .* (A + I) rtol=1e-4
+
+        # `scaled_laplacian` (positional and keyword-argument calls).
+        src = [1, 2, 3, 4, 5, 6, 7, 8]
+        dst = [2, 3, 4, 5, 6, 7, 8, 1]
+        gc = GNNGraph(vcat(src, dst), vcat(dst, src))
+        xc = randn(rng, Float32, 3, gc.num_nodes)
+        loss_lap(x) = sum(abs2, x * scaled_laplacian(gc, Float32))
+        @test mooncake_gradient(loss_lap, xc)≈ngradient(loss_lap, xc)[1] rtol=1e-4
+        loss_lap_kw(x) = sum(abs2, x * scaled_laplacian(gc, Float32; dir = :out))
+        @test mooncake_gradient(loss_lap_kw, xc)≈ngradient(loss_lap_kw, xc)[1] rtol=1e-4
     end
 end
 
