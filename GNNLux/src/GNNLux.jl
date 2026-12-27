@@ -17,7 +17,8 @@ using Static
 include("layers/basic.jl")
 export GNNLayer, 
        GNNContainerLayer, 
-       GNNChain
+       GNNChain,
+       DotDecoder
 
 include("layers/conv.jl")
 export AGNNConv,
