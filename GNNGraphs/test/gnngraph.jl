@@ -22,6 +22,23 @@
     )
 end
 
+@testitem "Constructor: Int32 inputs" setup=[GraphsTestModule] begin
+    using .GraphsTestModule
+    s, t = Int32[1, 2, 3], Int32[2, 3, 1]
+    for GRAPH_T in GRAPH_TYPES
+        @test GNNGraph(s, t; graph_type = GRAPH_T).num_nodes === 3
+        @test GNNGraph(s, t; num_nodes = Int32(4), graph_type = GRAPH_T).num_nodes === 4
+        @test GNNGraph(Int32(4); graph_type = GRAPH_T).num_nodes === 4
+
+        gi, u = Int32[1, 1, 2], rand(4, 2)
+        g = GNNGraph(s, t; graph_indicator = gi, gdata = u, graph_type = GRAPH_T)
+        @test g.num_graphs === 2
+        @test g.graph_indicator === gi
+        @test g.u == u
+    end
+    @test edge_index(GNNGraph(s, t)) === (s, t)
+end
+
 @testitem "Constructor: adjacency matrix" setup=[GraphsTestModule] begin
     using .GraphsTestModule
     for GRAPH_T in GRAPH_TYPES

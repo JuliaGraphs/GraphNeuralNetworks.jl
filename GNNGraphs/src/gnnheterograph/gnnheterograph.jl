@@ -137,7 +137,7 @@ function GNNHeteroGraph(data::EDict;
     end
 
     num_graphs = !isnothing(graph_indicator) ?
-                 maximum([maximum(gi) for gi in values(graph_indicator)]) : 1
+                 Int(maximum([maximum(gi) for gi in values(graph_indicator)])) : 1
 
 
     if length(keys(graph)) == 0

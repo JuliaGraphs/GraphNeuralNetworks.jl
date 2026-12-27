@@ -159,7 +159,7 @@ function GNNGraph(data::D;
     if !isnothing(graph_indicator)
         _check_index_eltype(eltype(graph_indicator))
     end
-    num_graphs = !isnothing(graph_indicator) ? maximum(graph_indicator) : 1
+    num_graphs = !isnothing(graph_indicator) ? Int(maximum(graph_indicator)) : 1
 
     ndata = normalize_graphdata(ndata, default_name = :x, n = num_nodes)
     edata = normalize_graphdata(edata, default_name = :e, n = num_edges,
