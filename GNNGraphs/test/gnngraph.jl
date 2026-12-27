@@ -25,10 +25,13 @@ end
 @testitem "Constructor: Int32 inputs" setup=[GraphsTestModule] begin
     using .GraphsTestModule
     s, t = Int32[1, 2, 3], Int32[2, 3, 1]
+    A = [0 1 0; 0 0 1; 1 0 0]
     for GRAPH_T in GRAPH_TYPES
         @test GNNGraph(s, t; graph_type = GRAPH_T).num_nodes === 3
         @test GNNGraph(s, t; num_nodes = Int32(4), graph_type = GRAPH_T).num_nodes === 4
         @test GNNGraph(Int32(4); graph_type = GRAPH_T).num_nodes === 4
+        @test GNNGraph(A; num_nodes = Int32(3), graph_type = GRAPH_T).num_nodes === 3
+        @test GNNGraph(sparse(A); num_nodes = Int32(3), graph_type = GRAPH_T).num_nodes === 3
 
         gi, u = Int32[1, 1, 2], rand(4, 2)
         g = GNNGraph(s, t; graph_indicator = gi, gdata = u, graph_type = GRAPH_T)

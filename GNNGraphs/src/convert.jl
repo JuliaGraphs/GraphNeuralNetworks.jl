@@ -36,9 +36,8 @@ function to_coo(coo::COO_T; dir = :out, num_nodes = nothing, weighted = true,
     if isnothing(num_nodes)
         ns = maximum(s)
         nt = maximum(t)
-        num_nodes = hetero ? (ns, nt) : Int(max(ns, nt))
+        num_nodes = hetero ? (ns, nt) : max(ns, nt)
     elseif num_nodes isa Integer
-        num_nodes = Int(num_nodes)
         ns = num_nodes
         nt = num_nodes
     elseif num_nodes isa Tuple

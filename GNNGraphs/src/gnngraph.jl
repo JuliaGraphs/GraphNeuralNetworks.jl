@@ -155,6 +155,7 @@ function GNNGraph(data::D;
     elseif graph_type == :sparse
         graph, num_nodes, num_edges = to_sparse(data; num_nodes, dir)
     end
+    num_nodes = Int(num_nodes)
 
     if !isnothing(graph_indicator)
         _check_index_eltype(eltype(graph_indicator))
