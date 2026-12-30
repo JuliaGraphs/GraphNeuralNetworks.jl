@@ -107,8 +107,7 @@ end
     for g in TEST_GRAPHS
         g = add_self_loops(g)
         @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
-        test_gradients(l, g, g.x, rtol = RTOL_LOW,
-                       ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
+        test_gradients(l, g, g.x, rtol = RTOL_LOW)
     end
 
     @testset "bias=false" begin

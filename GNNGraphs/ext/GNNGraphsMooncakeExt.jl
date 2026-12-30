@@ -14,6 +14,13 @@ Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{typeof(GNNGraphs._findnz_idx
 Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{
     typeof(GNNGraphs._edge_values), AbstractMatrix{<:Integer}, Any, Any}
 
+# `scaled_laplacian` is `@non_differentiable` for ChainRules (see query.jl);
+# Mooncake ignores those markers and hits a try/catch inside KrylovKit.eigsolve.
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{
+    typeof(GNNGraphs.scaled_laplacian), Vararg{Any}}
+Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{
+    typeof(Core.kwcall), NamedTuple, typeof(GNNGraphs.scaled_laplacian), Vararg{Any}}
+
 # `A + I` launches a kernel on GPU, which Mooncake cannot trace.
 Mooncake.@zero_derivative Mooncake.DefaultCtx Tuple{
     typeof(GNNGraphs._add_identity), AbstractMatrix{<:Integer}}
