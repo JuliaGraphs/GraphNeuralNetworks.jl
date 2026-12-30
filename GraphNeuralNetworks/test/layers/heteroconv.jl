@@ -175,6 +175,30 @@
                                     (:B, :to, :A) => GCNConv(4 => 2, tanh));
         y = layers(g, x); 
         @test size(y.A) == (2,2) && size(y.B) == (2,3)
+
+        # Single-node-type self-relation (regression test for degree indexing g.ntypes[2])
+        hg_aa = GNNHeteroGraph((:A, :rel, :A) => ([1, 2], [2, 3]))
+        x_aa = Float32[1 2 3; 4 5 6]
+        conv_aa = GCNConv(2 => 2, init = ones, bias = false)
+        layer_aa = HeteroGraphConv((:A, :rel, :A) => conv_aa)
+        y_aa = layer_aa(hg_aa, (A = x_aa,))
+        @test keys(y_aa) == (:A,)
+        @test size(y_aa.A) == (2, 3)
+        @test all(isfinite, y_aa.A)
+        # Analytic check with self-loops: din = [1, 2, 2], dout = [2, 2, 1]
+        din = Float32[1, 2, 2]
+        dout = Float32[2, 2, 1]
+        cin = din .^ (-0.5f0)
+        cout = dout .^ (-0.5f0)
+        xj = x_aa .* cout'
+        agg = hcat(xj[:, 1], xj[:, 1] .+ xj[:, 2], xj[:, 2] .+ xj[:, 3]) .* cin'
+        @test y_aa.A ≈ ones(Float32, 2, 2) * agg
+
+        # Symmetric self-relation matches homogeneous GCNConv
+        s_sym, t_sym = [1, 2, 2, 3], [2, 1, 3, 2]
+        hg_sym = GNNHeteroGraph((:A, :rel, :A) => (s_sym, t_sym))
+        y_sym = layer_aa(hg_sym, (A = x_aa,))
+        @test y_sym.A ≈ conv_aa(GNNGraph(s_sym, t_sym), x_aa)
     end
 
     @testset "AGNNConv" begin
