@@ -34,6 +34,7 @@ The table below lists all graph convolutional layers implemented in the *GNNLux.
 | [`ResGatedGraphConv`](@ref) |          |           |             |       ✓      |               ✓             |
 | [`SAGEConv`](@ref)          |     ✓    |           |             |       ✓      |             ✓               |
 | [`SGConv`](@ref)            |     ✓    |           |             |              |             ✓             |
+| [`SpatialConv`](@ref)       |          |           |             |              |                           |
 
 
 ```@autodocs

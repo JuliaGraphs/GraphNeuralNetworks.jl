@@ -1947,3 +1947,102 @@ function (l::SAGEConv)(g, x, ps, st)
           l.σ, l.aggr)
     return GNNlib.sage_conv(m, g, x), st
 end
+
+@doc raw"""
+    SpatialConv((in, pdim) => out, σ=identity; K=1, add_self_loops=true, init_weight=glorot_uniform, init_bias=zeros32, use_bias=true)
+
+Spatial graph convolution layer from the paper [Spatial Graph Convolutional Networks](https://arxiv.org/abs/1909.05310),
+for graphs whose nodes have a position in space, such as the atoms of a molecule or the pixels of an image.
+
+Each of the `K` filters weighs the features of the neighbors according to their position relative to the node:
+```math
+\bar{\mathbf{x}}^k_i = \sum_{j\in N(i)} \mathrm{ReLU}\left(U_k (\mathbf{p}_j - \mathbf{p}_i) + \mathbf{b}_k\right) \odot \mathbf{x}_j
+```
+The results are then concatenated and transformed:
+```math
+\mathbf{x}'_i = \sigma\left(W \left[\bar{\mathbf{x}}^1_i \,\Vert\, \dots \,\Vert\, \bar{\mathbf{x}}^K_i\right] + \mathbf{b}\right)
+```
+where ``\mathbf{p}_i`` is the position of node ``i`` and ``U_k, \mathbf{b}_k, W, \mathbf{b}`` are learnable parameters.
+
+The output doesn't change if all the positions are translated by the same vector, but it does if they are rotated.
+With enough filters, the layer can express any convolution on a regular grid.
+
+# Arguments
+
+- `in`: Number of input node features.
+- `pdim`: Number of spatial dimensions of the node positions.
+- `out`: Number of output features.
+- `σ`: Activation function. Default `identity`.
+- `K`: Number of filters. Default `1`.
+- `add_self_loops`: Add self loops to the graph before performing the convolution,
+  so that the features of node ``i`` are included in its sum. Default `true`.
+  Graphs with edge features are then not supported: remove them first, or use `add_self_loops=false`.
+- `init_weight`: Initializer of the weights and of the filters' bias ``\mathbf{b}_k``. Default `glorot_uniform`.
+- `init_bias`: Initializer of the output bias ``\mathbf{b}``. Default `zeros32`.
+- `use_bias`: Add the learnable bias ``\mathbf{b}`` to the output. Default `true`.
+
+# Forward
+
+    (::SpatialConv)(g, x, pos, ps, st)
+
+Takes as input a graph `g`, a node feature matrix `x` of size `(in, num_nodes)`,
+a matrix `pos` of node positions of size `(pdim, num_nodes)`, and the parameters and state of the layer.
+Returns a node feature matrix of size `(out, num_nodes)` and the state.
+
+# Examples
+
+```jldoctest
+julia> using GNNLux, Lux, Random
+
+julia> rng = Random.default_rng();
+
+julia> pos = rand(rng, Float32, 2, 100);   # 100 points in the plane
+
+julia> g = knn_graph(pos, 5);              # connect each point to its 5 nearest neighbors
+
+julia> x = rand(rng, Float32, 3, 100);
+
+julia> l = SpatialConv((3, 2) => 16, relu; K = 8);
+
+julia> ps, st = LuxCore.setup(rng, l);
+
+julia> y, st = l(g, x, pos, ps, st);
+
+julia> size(y)
+(16, 100)
+```
+"""
+@concrete struct SpatialConv <: GNNContainerLayer{(:dense_pos, :dense_out)}
+    dense_pos
+    dense_out
+    ch::Pair{NTuple{2, Int}, Int}
+    K::Int
+    add_self_loops::Bool
+end
+
+function SpatialConv(ch::Pair{NTuple{2, Int}, Int}, σ = identity;
+        K::Int = 1, add_self_loops::Bool = true,
+        init_weight = glorot_uniform, init_bias = zeros32, use_bias::Bool = true)
+    (nin, pdim), out = ch
+    # The filters' bias starts from `init_weight`, not from zero: it is the only term left in a
+    # self loop, where the relative position is zero.
+    dense_pos = Dense(pdim => nin * K, relu; init_weight,
+        init_bias = (rng, n) -> vec(init_weight(rng, n, 1)))
+    dense_out = Dense(nin * K => out, σ; init_weight, init_bias, use_bias)
+    return SpatialConv(dense_pos, dense_out, ch, K, add_self_loops)
+end
+
+LuxCore.outputsize(l::SpatialConv) = (l.ch[2],)
+
+function (l::SpatialConv)(g, x, pos, ps, st)
+    dense_pos = StatefulLuxLayer{true}(l.dense_pos, ps.dense_pos, _getstate(st, :dense_pos))
+    dense_out = StatefulLuxLayer{true}(l.dense_out, ps.dense_out, _getstate(st, :dense_out))
+    m = (; dense_pos, dense_out, l.K, l.add_self_loops)
+    return GNNlib.spatial_conv(m, g, x, pos), st
+end
+
+function Base.show(io::IO, l::SpatialConv)
+    print(io, "SpatialConv(", l.ch)
+    l.dense_out.activation == identity || print(io, ", ", l.dense_out.activation)
+    print(io, ", K=", l.K, ")")
+end

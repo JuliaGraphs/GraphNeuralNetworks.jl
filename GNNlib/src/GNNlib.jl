@@ -58,6 +58,7 @@ export agnn_conv,
        res_gated_graph_conv,
        sage_conv,
        sg_conv,
+       spatial_conv,
        tag_conv,
        transformer_conv
 
