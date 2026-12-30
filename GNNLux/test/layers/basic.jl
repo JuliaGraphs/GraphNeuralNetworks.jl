@@ -29,4 +29,20 @@
         @test typeof(st″) == typeof(st)
         @test y′ != y
     end
+
+    @testset "DotDecoder" begin
+        l = DotDecoder()
+        test_lux_layer(rng, l, g, x, sizey=(1, g.num_edges))
+
+        s, t = edge_index(g)
+        y, _ = l(g, x, (;), (;))
+        @test y ≈ sum(x[:, s] .* x[:, t], dims=1)
+
+        c = GNNChain(enc = GCNConv(3 => 5), dec = DotDecoder())
+        ps, st = LuxCore.setup(rng, c)
+        y, st′ = c(g, x, ps, st)
+        h, _ = c.enc(g, x, ps.layers.enc, st.layers.enc)
+        @test y ≈ sum(h[:, s] .* h[:, t], dims=1)
+        @test st′ == st
+    end
 end

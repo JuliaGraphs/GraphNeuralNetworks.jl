@@ -107,3 +107,37 @@ _applylayer(l, g::GNNGraph, x, ps, st) = l(x), (;)
 _applylayer(l::AbstractLuxLayer, g::GNNGraph, x, ps, st) = l(x, ps, st)
 _applylayer(l::GNNLayer, g::GNNGraph, x, ps, st) = l(g, x, ps, st)
 _applylayer(l::GNNContainerLayer, g::GNNGraph, x, ps, st) = l(g, x, ps, st)
+
+"""
+    DotDecoder()
+
+A graph neural network layer that
+for given input graph `g` and node features `x`,
+returns the dot product `x_i ⋅ x_j` on each edge.
+
+# Examples
+
+```jldoctest
+julia> using Lux, GNNLux, Random
+
+julia> rng = Random.default_rng();
+
+julia> g = rand_graph(rng, 5, 6)
+GNNGraph:
+  num_nodes: 5
+  num_edges: 6
+
+julia> dotdec = DotDecoder()
+DotDecoder()
+
+julia> ps, st = LuxCore.setup(rng, dotdec);
+
+julia> y, st = dotdec(g, rand(rng, Float32, 2, 5), ps, st);
+
+julia> size(y)
+(1, 6)
+```
+"""
+struct DotDecoder <: GNNLayer end
+
+(::DotDecoder)(g, x, ps, st) = GNNlib.dot_decoder(g, x), st

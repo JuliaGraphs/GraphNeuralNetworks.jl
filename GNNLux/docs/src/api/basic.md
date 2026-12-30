@@ -8,4 +8,5 @@ CollapsedDocStrings = true
 ```@docs
 GNNLayer
 GNNChain
+DotDecoder
 ```
