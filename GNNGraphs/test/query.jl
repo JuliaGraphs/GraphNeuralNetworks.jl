@@ -175,7 +175,7 @@ end
     using .GraphsTestModule
     dev = gpu_device(force=true)
     for GRAPH_T in GRAPH_TYPES
-        dev isa MetalDevice && continue # TODO: remove when gather/scatter is implemented for Metal
+        dev isa MetalDevice && GRAPH_T == :sparse && continue # no sparse arrays on Metal
         @testset "unweighted" begin
             s = [1, 1, 2, 3]
             t = [2, 2, 2, 4]
