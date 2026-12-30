@@ -111,6 +111,47 @@ end
 
 (l::GlobalAttentionPool)(g::GNNGraph) = GNNGraph(g, gdata = l(g, node_features(g), ps, st))
 
+@doc raw"""
+    WeightAndSumPool(in_feats::Int)
+    WeightAndSumPool(dense_layer)
+
+Weighted-sum global pooling. `dense_layer` gives a scalar weight to each node
+(by default `Dense(in_feats => 1, sigmoid)`), and the node features of each graph
+are summed with those weights:
+
+```math
+\mathbf{u}_V = \sum_{i \in V} \sigma(\mathbf{w}^T \mathbf{x}_i + b)\, \mathbf{x}_i
+```
+
+Returns a matrix of size `(in_feats, g.num_graphs)` and the layer state.
+
+# Examples
+
+```julia
+using GNNLux, Lux, Random
+
+rng = Random.default_rng()
+pool = WeightAndSumPool(6)
+g = batch([rand_graph(rng, 10, 30, ndata = rand(rng, Float32, 6, 10)) for _ in 1:3])
+
+ps, st = LuxCore.setup(rng, pool)
+u, st = pool(g, g.x, ps, st)  # u is 6×3
+```
+"""
+@concrete struct WeightAndSumPool <: GNNContainerLayer{(:dense_layer,)}
+    dense_layer
+end
+
+WeightAndSumPool(in_feats::Int) = WeightAndSumPool(Dense(in_feats => 1, sigmoid))
+
+function (l::WeightAndSumPool)(g, x, ps, st)
+    dense_layer = StatefulLuxLayer{true}(l.dense_layer, ps.dense_layer, _getstate(st, :dense_layer))
+    m = (; dense_layer)
+    y = GNNlib.weight_and_sum_pool(m, g, x)
+    stnew = (; dense_layer = _getstate(dense_layer))
+    return y, stnew 
+end
+
 """
     TopKPool(adj, k, in_channel)
 

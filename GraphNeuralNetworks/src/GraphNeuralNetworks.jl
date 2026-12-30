@@ -62,7 +62,8 @@ export GlobalPool,
        GlobalAttentionPool,
        Set2Set,
        TopKPool,
-       topk_index
+       topk_index,
+       WeightAndSumPool
 
 include("deprecations.jl")
 

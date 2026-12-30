@@ -52,7 +52,8 @@ export GNNRecurrence,
 include("layers/pool.jl")
 export GlobalPool,
        GlobalAttentionPool,
-       TopKPool
+       TopKPool,
+       WeightAndSumPool
 
 end #module
  

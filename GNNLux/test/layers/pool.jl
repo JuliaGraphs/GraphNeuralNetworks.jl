@@ -37,6 +37,35 @@
             end
         end
 
+         @testset "WeightAndSumPool" begin
+            n = 10
+            chin = 6
+            ng = 3
+            g = batch([GNNGraph(rand_graph(rng, n, 40),
+                            ndata = rand(Float32, chin, n)) for i in 1:ng])
+
+            l = WeightAndSumPool(chin)
+
+            test_lux_layer(rng, l, g, g.ndata.x, sizey=(chin,ng), container=true)
+
+            ps, st = LuxCore.setup(rng, l)
+            u, _ = l(g, g.ndata.x, ps, st)
+            for i in 1:ng
+                nodes = (i - 1) * n + 1 : i * n
+                xi = g.ndata.x[:, nodes]
+                wi, _ = l.dense_layer(xi, ps.dense_layer, st.dense_layer)
+                @test u[:, i] ≈ vec(sum(wi .* xi, dims = 2))
+            end
+            
+            l = WeightAndSumPool(Chain(BatchNorm(chin), Dense(chin => 1, sigmoid)))
+            ps, st = LuxCore.setup(rng, l)
+            _, st_new = l(g, g.ndata.x, ps, st)
+
+            @test st_new.dense_layer.layer_1.running_mean !=
+            st.dense_layer.layer_1.running_mean
+        end
+
+
         @testset "TopKPool" begin
             N = 10
             k, in_channel = 4, 7
