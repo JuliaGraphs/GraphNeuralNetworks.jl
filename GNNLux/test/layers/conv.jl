@@ -42,6 +42,98 @@ end
           "GATv2Conv(6 => 8, heads=2, concat=false, negative_slope=0.2)"
 end
 
+@testitem "GATConv / GATv2Conv dropout testmode and RNG" setup=[TestModuleLux] begin
+    using .TestModuleLux
+    using Zygote
+    rng = StableRNG(0)
+    g = rand_graph(rng, 10, 30)
+    x = randn(rng, Float32, 4, 10)
+
+    for Layer in (GATConv, GATv2Conv)
+        l = Layer(4 => 4; heads = 2, dropout = 0.5)
+        ps, st = Lux.setup(Xoshiro(0), l)
+        @test LuxCore.statelength(l) == LuxCore.statelength(st)
+
+        # Test mode -> deterministic, rng unchanged, type inferred
+        st_test = Lux.testmode(st)
+        y1, st1 = VERSION >= v"1.12" ? (@inferred l(g, x, ps, st_test)) : l(g, x, ps, st_test)
+        y2, st2 = l(g, x, ps, st_test)
+        @test y1 == y2
+        @test st1 == st_test
+
+        # Train mode -> reproducible from identical st, advances rng, type inferred
+        y3, st3 = VERSION >= v"1.12" ? (@inferred l(g, x, ps, st)) : l(g, x, ps, st)
+        y4, _ = l(g, x, ps, st)
+        @test y3 == y4
+        @test st3 !== st
+
+        # Subsequent step with advanced state produces a different mask
+        y5, _ = l(g, x, ps, st3)
+        @test y5 != y3
+
+        # Empty NamedTuple() state still works via fallback
+        y_empty_st, st_empty = l(g, x, ps, NamedTuple())
+        @test size(y_empty_st) == (8, 10)
+        @test st_empty == NamedTuple()
+
+        # AD in train mode is reproducible for identical (ps, st) and in test mode
+        gs1 = Zygote.gradient((x, ps) -> mean(first(l(g, x, ps, st))), x, ps)
+        gs2 = Zygote.gradient((x, ps) -> mean(first(l(g, x, ps, st))), x, ps)
+        @test gs1[1] == gs2[1]
+        gs_test = Zygote.gradient((x, ps) -> mean(first(l(g, x, ps, st_test))), x, ps)
+        @test gs_test[1] !== nothing && gs_test[2] !== nothing
+
+        # GNNChain testmode / trainmode propagation and distinct initial RNGs
+        chain = GNNChain(Layer(4 => 4; heads = 2, dropout = 0.5),
+                         Layer(8 => 4; heads = 1, dropout = 0.5))
+        ps_c, st_c = Lux.setup(Xoshiro(0), chain)
+        @test st_c.layers.layer_1.rng != st_c.layers.layer_2.rng
+        st_c_test = Lux.testmode(st_c)
+        yc_t1, _ = chain(g, x, ps_c, st_c_test)
+        yc_t2, _ = chain(g, x, ps_c, st_c_test)
+        @test yc_t1 == yc_t2
+        yc1, st_c1 = chain(g, x, ps_c, st_c)
+        yc2, _ = chain(g, x, ps_c, st_c1)
+        @test yc1 != yc2
+
+        # Edge features with dropout > 0
+        ein = 3
+        e = randn(rng, Float32, ein, g.num_edges)
+        le = Layer((4, ein) => 4; heads = 2, add_self_loops = false, dropout = 0.5)
+        ps_e, st_e = Lux.setup(Xoshiro(0), le)
+        ye1, st_e1 = le(g, x, e, ps_e, st_e)
+        ye2, _ = le(g, x, e, ps_e, st_e1)
+        @test ye1 != ye2
+        st_e_test = Lux.testmode(st_e)
+        @test le(g, x, e, ps_e, st_e_test)[1] == le(g, x, e, ps_e, st_e_test)[1]
+
+        # Empty edges with dropout > 0
+        g_empty = GNNGraph(Int[], Int[]; num_nodes = 4)
+        x_empty = randn(rng, Float32, 4, 4)
+        l_empty = Layer(4 => 4; heads = 2, add_self_loops = false, dropout = 0.5)
+        ps_em, st_em = Lux.setup(Xoshiro(0), l_empty)
+        @test l_empty(g_empty, x_empty, ps_em, st_em)[1] == l_empty(g_empty, x_empty, ps_em, st_em)[1]
+
+        # Bipartite tuple input with dropout > 0
+        hg = rand_bipartite_heterograph(rng, (4, 5), 16)
+        sg = edge_type_subgraph(hg, (:A, :to, :B))
+        x_bip = (randn(rng, Float32, 4, 4), randn(rng, Float32, 4, 5))
+        lb = Layer(4 => 4; heads = 2, add_self_loops = false, dropout = 0.5)
+        ps_b, st_b = Lux.setup(Xoshiro(0), lb)
+        yb1, st_b1 = lb(sg, x_bip, ps_b, st_b)
+        yb2, _ = lb(sg, x_bip, ps_b, st_b1)
+        @test yb1 != yb2
+        st_b_test = Lux.testmode(st_b)
+        @test lb(sg, x_bip, ps_b, st_b_test)[1] == lb(sg, x_bip, ps_b, st_b_test)[1]
+
+        # Zero dropout remains deterministic in training mode and passes test_lux_layer
+        l0 = Layer(4 => 4; heads = 2, dropout = 0.0)
+        ps0, st0 = Lux.setup(Xoshiro(0), l0)
+        @test l0(g, x, ps0, st0)[1] == l0(g, x, ps0, st0)[1]
+        test_lux_layer(rng, l0, g, x, outputsize = (8,))
+    end
+end
+
 @testitem "layers/conv" setup=[TestModuleLux] begin
     using .TestModuleLux
     

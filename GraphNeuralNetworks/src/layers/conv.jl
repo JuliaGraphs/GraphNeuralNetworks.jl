@@ -254,7 +254,7 @@ function Base.show(io::IO, l::GraphConv)
 end
 
 @doc raw"""
-    GATConv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops])
+    GATConv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops, dropout, active])
     GATConv((in, ein) => out, ...)
 
 Graph attentional layer from the paper [Graph Attention Networks](https://arxiv.org/abs/1710.10903).
@@ -286,7 +286,12 @@ and the attention coefficients will be calculated as
 - `concat`: Concatenate layer output or not. If not, layer output is averaged over the heads. Default `true`.
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
-- `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
+- `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
+  dropout is applied only inside gradient computations (`active = nothing` / `:auto`) or after
+  `Flux.trainmode!`, and is disabled during inference or after `Flux.testmode!`.
+  Default `0.0`.
+- `active`: Controls attention dropout mode (`nothing` or `:auto` for automatic differentiation
+  detection, `true` for training mode, `false` for test mode). Default `nothing`.
 
 # Examples
 
@@ -306,7 +311,7 @@ l = GATConv(in_channel => out_channel, add_self_loops = false, bias = false; hea
 y = l(g, x)
 ```
 """
-struct GATConv{DX<:Dense,DE<:Union{Dense, Nothing},DV,T,A<:AbstractMatrix,F,B} <: GNNLayer
+mutable struct GATConv{DX<:Dense,DE<:Union{Dense, Nothing},DV,T,A<:AbstractMatrix,F,B} <: GNNLayer
     dense_x::DX
     dense_e::DE
     bias::B
@@ -318,6 +323,7 @@ struct GATConv{DX<:Dense,DE<:Union{Dense, Nothing},DV,T,A<:AbstractMatrix,F,B} <
     concat::Bool
     add_self_loops::Bool
     dropout::DV
+    active::Union{Bool, Nothing}
 end
 
 Flux.@layer GATConv
@@ -327,7 +333,8 @@ GATConv(ch::Pair{Int, Int}, args...; kws...) = GATConv((ch[1], 0) => ch[2], args
 
 function GATConv(ch::Pair{NTuple{2, Int}, Int}, σ = identity;
                  heads::Int = 1, concat::Bool = true, negative_slope = 0.2,
-                 init = glorot_uniform, bias::Bool = true, add_self_loops = true, dropout=0.0)
+                 init = glorot_uniform, bias::Bool = true, add_self_loops = true,
+                 dropout = 0.0, active = nothing)
     (in, ein), out = ch
     if add_self_loops
         @assert ein==0 "Using edge features and setting add_self_loops=true at the same time is not yet supported."
@@ -338,12 +345,16 @@ function GATConv(ch::Pair{NTuple{2, Int}, Int}, σ = identity;
     b = bias ? Flux.create_bias(dense_x.weight, true, concat ? out * heads : out) : false
     a = init(ein > 0 ? 3out : 2out, heads)
     negative_slope = convert(Float32, negative_slope)
-    GATConv(dense_x, dense_e, b, a, σ, negative_slope, ch, heads, concat, add_self_loops, dropout)
+    GATConv(dense_x, dense_e, b, a, σ, negative_slope, ch, heads, concat, add_self_loops,
+            dropout, Flux._tidy_active(active))
 end
+
+Flux.testmode!(l::GATConv, mode = true) =
+    (l.active = isnothing(Flux._tidy_active(mode)) ? nothing : !mode; l)
 
 (l::GATConv)(g::GNNGraph) = GNNGraph(g, ndata = l(g, node_features(g), edge_features(g)))
 
-(l::GATConv)(g, x, e = nothing) = GNNlib.gat_conv(l, g, x, e)
+(l::GATConv)(g, x, e = nothing) = GNNlib.gat_conv(l, g, x, e; active = Flux._isactive(l, x))
 
 function Base.show(io::IO, l::GATConv)
     (in, ein), out = l.channel
@@ -356,7 +367,7 @@ function Base.show(io::IO, l::GATConv)
 end
 
 @doc raw"""
-    GATv2Conv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops])
+    GATv2Conv(in => out, [σ; heads, concat, init, bias, negative_slope, add_self_loops, dropout, active])
     GATv2Conv((in, ein) => out, ...)
 
 
@@ -389,7 +400,12 @@ and the attention coefficients will be calculated as
 - `concat`: Concatenate layer output or not. If not, layer output is averaged over the heads. Default `true`.
 - `negative_slope`: The parameter of LeakyReLU.Default `0.2`.
 - `add_self_loops`: Add self loops to the graph before performing the convolution. Default `true`.
-- `dropout`: Dropout probability on the normalized attention coefficient. Default `0.0`.
+- `dropout`: Dropout probability on the normalized attention coefficient. When `dropout > 0`,
+  dropout is applied only inside gradient computations (`active = nothing` / `:auto`) or after
+  `Flux.trainmode!`, and is disabled during inference or after `Flux.testmode!`.
+  Default `0.0`.
+- `active`: Controls attention dropout mode (`nothing` or `:auto` for automatic differentiation
+  detection, `true` for training mode, `false` for test mode). Default `nothing`.
 
 # Examples
 ```julia
@@ -412,7 +428,7 @@ e = randn(Float32, ein, length(s))
 y = l(g, x, e)
 ```
 """
-struct GATv2Conv{T, A1, A2, A3, DV, B, C <: AbstractMatrix, F} <: GNNLayer
+mutable struct GATv2Conv{T, A1, A2, A3, DV, B, C <: AbstractMatrix, F} <: GNNLayer
     dense_i::A1
     dense_j::A2
     dense_e::A3
@@ -425,6 +441,7 @@ struct GATv2Conv{T, A1, A2, A3, DV, B, C <: AbstractMatrix, F} <: GNNLayer
     concat::Bool
     add_self_loops::Bool
     dropout::DV
+    active::Union{Bool, Nothing}
 end
 
 Flux.@layer GATv2Conv
@@ -442,7 +459,8 @@ function GATv2Conv(ch::Pair{NTuple{2, Int}, Int},
                    init = glorot_uniform,
                    bias::Bool = true,
                    add_self_loops = true,
-                   dropout=0.0)
+                   dropout = 0.0,
+                   active = nothing)
     (in, ein), out = ch
 
     if add_self_loops
@@ -460,12 +478,15 @@ function GATv2Conv(ch::Pair{NTuple{2, Int}, Int},
     a = init(out, heads)
     return GATv2Conv(dense_i, dense_j, dense_e,
               b, a, σ, negative_slope, ch, heads, concat,
-              add_self_loops, dropout)
+              add_self_loops, dropout, Flux._tidy_active(active))
 end
+
+Flux.testmode!(l::GATv2Conv, mode = true) =
+    (l.active = isnothing(Flux._tidy_active(mode)) ? nothing : !mode; l)
 
 (l::GATv2Conv)(g::GNNGraph) = GNNGraph(g, ndata = l(g, node_features(g), edge_features(g)))
 
-(l::GATv2Conv)(g, x, e=nothing) = GNNlib.gatv2_conv(l, g, x, e)
+(l::GATv2Conv)(g, x, e = nothing) = GNNlib.gatv2_conv(l, g, x, e; active = Flux._isactive(l, x))
 
 function Base.show(io::IO, l::GATv2Conv)
     (in, ein), out = l.channel
@@ -475,6 +496,17 @@ function Base.show(io::IO, l::GATv2Conv)
     l.concat || print(io, ", concat=", l.concat)
     print(io, ", negative_slope=", l.negative_slope)
     print(io, ")")
+end
+
+# Backwards compatibility: allow Flux.loadmodel! to load pre-PR checkpoints saved
+# before the `active` field was added to GATConv and GATv2Conv.
+function Flux.loadmodel!(dst::Union{GATConv, GATv2Conv}, src::NamedTuple; kw...)
+    fnames = fieldnames(typeof(dst))
+    if !haskey(src, :active) && length(src) == length(fnames) - 1 &&
+       all(k -> k === :active || haskey(src, k), fnames)
+        src = NamedTuple{fnames}(map(k -> k === :active ? dst.active : getfield(src, k), fnames))
+    end
+    return invoke(Flux.loadmodel!, Tuple{Any, Any}, dst, src; kw...)
 end
 
 @doc raw"""
