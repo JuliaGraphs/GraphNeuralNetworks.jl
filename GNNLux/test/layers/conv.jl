@@ -44,6 +44,7 @@ end
 
 @testitem "layers/conv" setup=[TestModuleLux] begin
     using .TestModuleLux
+    using Zygote: Zygote
     
     rng = StableRNG(1234)
     g = rand_graph(rng, 10, 40)
@@ -230,6 +231,34 @@ end
         yb, _ = l(gb, (xA, xB), eb, ps, st)
         yu, _ = l(GNNGraph(s, 2 .+ t, num_nodes = 5), hcat(xA, xB), eb, ps, st)
         @test yb ≈ yu[:, 3:end]
+
+        @testset "no edges" begin
+            g0 = GNNGraph(Int[], Int[]; num_nodes = 3)
+            x0 = randn(rng, Float32, n_in, 3)
+            e0 = zeros(Float32, n_in_edge, 0)
+            for nn_edge in (
+                Dense(n_in_edge => n_out * n_in),
+                Chain(
+                    Dense(n_in_edge => n_out * n_in),
+                    WrappedFunction(y -> reshape(y, n_out, n_in, :)),
+                ),
+            )
+                for use_bias in (true, false)
+                    l0 = NNConv(n_in => n_out, nn_edge, tanh; use_bias, aggr = +)
+                    ps0, st0 = LuxCore.setup(rng, l0)
+                    y0, _ = l0(g0, x0, e0, ps0, st0)
+                    expected = l0.σ.(ps0.weight * x0 .+ (use_bias ? ps0.bias : false))
+                    @test y0 ≈ expected
+                    test_lux_layer(
+                        rng, l0, g0, x0; outputsize = (n_out,), e = e0, container = true)
+                    gx, gps, ge = Zygote.gradient(
+                        (x, ps, e) -> sum(first(l0(g0, x, e, ps, st0))), x0, ps0, e0)
+                    @test size(gx) == size(x0)
+                    @test size(ge) == size(e0)
+                    @test size(gps.weight) == size(ps0.weight)
+                end
+            end
+        end
     end
 
     @testset "GMMConv" begin
