@@ -78,6 +78,14 @@ end
         y, _ = l(hg, (xA, xB), ps, st)
         ŷ, _ = AGNNConv(init_beta=1.0f0, add_self_loops=false)(GNNGraph(s, t .+ 2, num_nodes = 5), [xA xB], ps, st)
         @test y ≈ ŷ[:, 3:5]
+
+        # zero edges
+        g0 = GNNGraph(Int[], Int[]; num_nodes = 3)
+        x0 = randn(rng, Float32, in_dims, 3)
+        l0 = AGNNConv(add_self_loops = false)
+        ps0, st0 = LuxCore.setup(rng, l0)
+        @test first(l0(g0, x0, ps0, st0)) == zeros(Float32, in_dims, 3)
+        test_lux_layer(rng, l0, g0, x0, sizey=(in_dims, 3))
     end
 
     @testset "EdgeConv" begin
@@ -249,6 +257,22 @@ end
         s, t = edge_index(sg)
         gu = GNNGraph(s, t .+ 4; num_nodes = 10, edata = edge_features(sg))
         @test y ≈ l(gu, hcat(xA, xB), ps, st)[1][:, 5:10]
+
+        # zero edges (with non-zero bias and residual)
+        g0 = GNNGraph(Int[], Int[]; num_nodes = 3)
+        x0 = randn(rng, Float32, in_dims, 3)
+        e0 = zeros(Float32, ein_dims, 0)
+        l0 = GMMConv((in_dims, ein_dims) => out_dims, tanh; K = 2, residual = false)
+        ps0, st0 = LuxCore.setup(rng, l0)
+        ps0 = merge(ps0, (; bias = Float32.(1:out_dims) ./ 10))
+        @test first(l0(g0, x0, e0, ps0, st0)) ≈ tanh.(zeros(Float32, out_dims, 3) .+ ps0.bias)
+        test_lux_layer(rng, l0, g0, x0; outputsize=(out_dims,), e=e0)
+
+        l0r = GMMConv((in_dims, ein_dims) => in_dims, tanh; K = 2, residual = true)
+        ps0r, st0r = LuxCore.setup(rng, l0r)
+        ps0r = merge(ps0r, (; bias = Float32.(1:in_dims) ./ 10))
+        @test first(l0r(g0, x0, e0, ps0r, st0r)) ≈ tanh.(zeros(Float32, in_dims, 3) .+ ps0r.bias) .+ x0
+        test_lux_layer(rng, l0r, g0, x0; outputsize=(in_dims,), e=e0)
     end
 
     @testset "ResGatedGraphConv" begin

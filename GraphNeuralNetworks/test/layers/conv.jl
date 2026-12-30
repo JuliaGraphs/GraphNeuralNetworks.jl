@@ -525,6 +525,21 @@ end
     @test l(g, (xj, xi)) ≈ agnn_ref(add_self_loops(g), xj, xi, 2.0f0)
     l = AGNNConv(init_beta = 2.0f0, add_self_loops = false)
     @test l(g, (xj, xi)) ≈ agnn_ref(g, xj, xi, 2.0f0)
+
+    @testset "no edges" begin
+        g = GNNGraph(Int[], Int[]; num_nodes = 3, ndata = rand(Float32, D_IN, 3))
+        l = AGNNConv(add_self_loops = false)
+        @test l(g, g.x) == zeros(Float32, D_IN, 3)
+        test_gradients(l, g, g.x, rtol = RTOL_HIGH)
+
+        l_sl = AGNNConv(add_self_loops = true)
+        @test l_sl(g, g.x) ≈ g.x
+        test_gradients(l_sl, g, g.x, rtol = RTOL_HIGH)
+
+        g0 = GNNGraph(Int[], Int[]; num_nodes = 0)
+        x0 = zeros(Float32, D_IN, 0)
+        @test size(l(g0, x0)) == (D_IN, 0)
+    end
 end
 
 @testitem "AGNNConv GPU" setup=[TolSnippet, TestModule] tags=[:gpu] begin
@@ -579,6 +594,24 @@ end
         g = GNNGraph(g, edata = rand(Float32, ein_channel, g.num_edges))
         y = l(g, g.x, g.e)
         test_gradients(l, g, g.x, g.e, rtol = RTOL_HIGH)
+    end
+
+    @testset "no edges" begin
+        g = GNNGraph(Int[], Int[]; num_nodes = 3, ndata = rand(Float32, D_IN, 3))
+        e = zeros(Float32, ein_channel, 0)
+        for k in (1, 2)
+            l = GMMConv((D_IN, ein_channel) => D_OUT, tanh; K = k, residual = false)
+            l.bias .= Float32.(1:D_OUT) ./ 10
+            expected = tanh.(zeros(Float32, D_OUT, 3) .+ l.bias)
+            @test l(g, g.x, e) ≈ expected
+            test_gradients(l, g, g.x, e, rtol = RTOL_HIGH)
+
+            lr = GMMConv((D_IN, ein_channel) => D_IN, tanh; K = k, residual = true)
+            lr.bias .= Float32.(1:D_IN) ./ 10
+            expected_r = tanh.(zeros(Float32, D_IN, 3) .+ lr.bias) .+ g.x
+            @test lr(g, g.x, e) ≈ expected_r
+            test_gradients(lr, g, g.x, e, rtol = RTOL_HIGH)
+        end
     end
 end
 
@@ -715,6 +748,31 @@ end
     for g in TEST_GRAPHS
         @test size(l(g, g.x)) == (D_IN, g.num_nodes)
         test_gradients(l, g, g.x, rtol = RTOL_LOW)
+    end
+
+    @testset "no edges" begin
+        g = GNNGraph(Int[], Int[]; num_nodes = 3, ndata = rand(Float32, D_IN, 3))
+
+        l = TransformerConv(D_IN => 2; heads = 2, add_self_loops = false)
+        @test size(l(g, g.x)) == (4, 3)
+        @test l(g, g.x) ≈ l.W1(g.x)
+        test_gradients(l, g, g.x, rtol = RTOL_LOW)
+
+        l_gate = TransformerConv(D_IN => 2; heads = 2, gating = true, add_self_loops = false)
+        W1x = l_gate.W1(g.x)
+        β = l_gate.W5(vcat(zero(W1x), W1x, -W1x))
+        @test l_gate(g, g.x) ≈ β .* W1x
+        test_gradients(l_gate, g, g.x, rtol = RTOL_LOW)
+
+        l_e = TransformerConv((D_IN, ein) => 2; heads = 2, add_self_loops = false)
+        e0 = zeros(Float32, ein, 0)
+        @test size(l_e(g, g.x, e0)) == (4, 3)
+        @test l_e(g, g.x, e0) ≈ l_e.W1(g.x)
+        test_gradients(l_e, g, g.x, e0, rtol = RTOL_LOW)
+
+        l_sl = TransformerConv(D_IN => 2; heads = 2, add_self_loops = true)
+        @test size(l_sl(g, g.x)) == (4, 3)
+        test_gradients(l_sl, g, g.x, rtol = RTOL_LOW)
     end
 end
 
