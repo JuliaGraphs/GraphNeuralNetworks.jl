@@ -18,6 +18,11 @@ end
                         (:A, :e2, :C) => ([1,2,3], [4,5,6]))
     @test hg.num_nodes == Dict(:A => 3, :B => 3, :C => 6)
     @test hg.num_edges == Dict((:A, :e1, :B) => 3, (:A, :e2, :C) => 3)
+
+    hg = GNNHeteroGraph((:A, :e1, :B) => (Int32[1, 2], Int32[2, 1]);
+                        graph_indicator = Dict(:A => Int32[1, 2], :B => Int32[1, 2]))
+    @test hg.num_nodes == Dict(:A => 2, :B => 2)
+    @test hg.num_graphs === 2
 end
 
 @testitem "Generation" begin
