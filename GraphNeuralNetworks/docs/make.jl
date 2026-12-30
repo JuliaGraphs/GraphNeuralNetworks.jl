@@ -42,6 +42,7 @@ tutorials = "Tutorials" => [
         ],
     "Intermediate tutorials" => [
         "Traffic Prediction" => "tutorials/intermediate_tutorials/traffic_prediction.md",
+        "Molecular Property Prediction" => "tutorials/intermediate_tutorials/molecular_property_prediction.md",
         ],
     ]
 makedocs(;
