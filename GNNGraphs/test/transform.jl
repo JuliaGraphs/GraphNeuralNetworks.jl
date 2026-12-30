@@ -558,6 +558,47 @@ end
             @test g.graph !== g2.graph
         end 
     end
+
+    @testset "gradient" begin
+        s = [1, 1, 2, 3]
+        t = [1, 2, 3, 1]
+        w = Float32[1, 2, 3, 4]
+        x = Float32[1, 2, 3]
+        e = Float32[1 2 3 4; 5 6 7 8]
+        u = Float32[9, 10]
+
+        dx, dw, de, du = gradient(x, w, e, u) do x, w, e, u
+            g = GNNGraph(s, t, w; ndata = (; x), edata = (; e), gdata = (; u), graph_type = :coo)
+            g2 = remove_self_loops(g)
+            sum(g2.ndata.x) + sum(get_edge_weight(g2)) + sum(g2.edata.e) + sum(g2.gdata.u)
+        end
+        @test dx ≈ Float32[1, 1, 1]
+        @test dw ≈ Float32[0, 1, 1, 1]
+        @test de ≈ Float32[0 1 1 1; 0 1 1 1]
+        @test du ≈ Float32[1, 1]
+
+        # Pre-built graph gradient check (including edge weights)
+        g_pre = GNNGraph(s, t, w; ndata = (; x), edata = (; e), gdata = (; u), graph_type = :coo)
+        dg = gradient(g_pre) do g
+            g2 = remove_self_loops(g)
+            sum(g2.ndata.x) + sum(get_edge_weight(g2)) + sum(g2.edata.e) + sum(g2.gdata.u)
+        end[1]
+        @test dg.graph[3] ≈ Float32[0, 1, 1, 1]
+        @test dg.edata._data[:e] ≈ Float32[0 1 1 1; 0 1 1 1]
+
+        for GRAPH_T in (:sparse, :dense)
+            A = Float32[1 2 0
+                        0 3 4
+                        5 0 0]
+            dx_a, du_a = gradient(x, u) do x, u
+                g = GNNGraph(A; ndata = (; x), gdata = (; u), graph_type = GRAPH_T)
+                g2 = remove_self_loops(g)
+                sum(g2.ndata.x) + sum(g2.gdata.u)
+            end
+            @test dx_a ≈ Float32[1, 1, 1]
+            @test du_a ≈ Float32[1, 1]
+        end
+    end
 end
 
 @testitem "coalesce" setup=[GraphsTestModule] begin

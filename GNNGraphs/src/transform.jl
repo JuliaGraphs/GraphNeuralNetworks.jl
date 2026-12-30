@@ -1050,9 +1050,122 @@ dense_zeros_like(x, sz = size(x)) = dense_zeros_like(x, eltype(x), sz)
 # """
 ci2t(ci::AbstractVector{<:CartesianIndex}, dims) = ntuple(i -> map(x -> x[i], ci), dims)
 
+function _unslice_edge_array(dy::AbstractArray, mask::AbstractVector{Bool}, orig_len::Int)
+    out = similar(dy, eltype(dy), ntuple(i -> i == ndims(dy) ? orig_len : size(dy, i), ndims(dy)))
+    fill!(out, zero(eltype(dy)))
+    selectdim(out, ndims(dy), mask) .= dy
+    return out
+end
+
+function _unslice_datastore_tangent(dy_ds, orig_ds::DataStore, mask::AbstractVector{Bool})
+    dy_ds = CRC.unthunk(dy_ds)
+    if dy_ds === nothing || dy_ds isa CRC.AbstractZero
+        return CRC.ZeroTangent()
+    end
+    dy_data = dy_ds isa CRC.Tangent ? CRC.backing(dy_ds)._data : dy_ds._data
+    dy_dict = CRC.unthunk(dy_data)
+    if dy_dict === nothing || dy_dict isa CRC.AbstractZero
+        return CRC.ZeroTangent()
+    end
+    new_dict = Dict{Any, Any}()
+    for (k, dv) in dy_dict
+        dv = CRC.unthunk(dv)
+        if dv === nothing || dv isa CRC.AbstractZero
+            continue
+        elseif dv isa AbstractArray && haskey(orig_ds._data, k)
+            orig_v = orig_ds._data[k]
+            new_dict[k] = _unslice_edge_array(dv, mask, size(orig_v, ndims(orig_v)))
+        else
+            new_dict[k] = dv
+        end
+    end
+    return (;_n = nothing, _data = new_dict)
+end
+
+function CRC.rrule(::typeof(remove_self_loops), g::GNNGraph{<:COO_T})
+    s, t = edge_index(g)
+    w = get_edge_weight(g)
+    mask_old_loops = s .!= t
+    s_new = s[mask_old_loops]
+    t_new = t[mask_old_loops]
+    edata_new = getobs(g.edata, mask_old_loops)
+    w_new = isnothing(w) ? nothing : getobs(w, mask_old_loops)
+    g_out = GNNGraph((s_new, t_new, w_new),
+                     g.num_nodes, length(s_new), g.num_graphs,
+                     g.graph_indicator,
+                     g.ndata, edata_new, g.gdata)
+
+    function remove_self_loops_coo_pullback(dy)
+        dy = CRC.unthunk(dy)
+        if dy isa CRC.AbstractZero
+            return (CRC.NoTangent(), CRC.ZeroTangent())
+        end
+        dgraph = CRC.unthunk(dy.graph)
+        dgraph isa CRC.Tangent && (dgraph = CRC.backing(dgraph))
+        dw_orig = if !isnothing(w) && dgraph isa Tuple && length(dgraph) == 3
+            dw = CRC.unthunk(dgraph[3])
+            dw isa AbstractArray ? _unslice_edge_array(dw, mask_old_loops, length(w)) : CRC.NoTangent()
+        else
+            CRC.NoTangent()
+        end
+        dedata_orig = _unslice_datastore_tangent(dy.edata, g.edata, mask_old_loops)
+        dg = CRC.Tangent{typeof(g)}(
+            graph = (CRC.NoTangent(), CRC.NoTangent(), dw_orig),
+            num_nodes = CRC.NoTangent(),
+            num_edges = CRC.NoTangent(),
+            num_graphs = CRC.NoTangent(),
+            graph_indicator = CRC.NoTangent(),
+            ndata = dy.ndata,
+            edata = dedata_orig,
+            gdata = dy.gdata,
+            is_coalesced = CRC.NoTangent(),
+        )
+        return (CRC.NoTangent(), dg)
+    end
+    return g_out, remove_self_loops_coo_pullback
+end
+
+function CRC.rrule(::typeof(remove_self_loops), g::GNNGraph{<:ADJMAT_T})
+    @assert isempty(g.edata)
+    A = copy(g.graph)
+    A[diagind(A)] .= 0
+    if A isa AbstractSparseMatrix
+        dropzeros!(A)
+    end
+    num_edges = numnonzeros(A)
+    g_out = GNNGraph(A,
+                     g.num_nodes, num_edges, g.num_graphs,
+                     g.graph_indicator,
+                     g.ndata, g.edata, g.gdata)
+
+    function remove_self_loops_adjmat_pullback(dy)
+        dy = CRC.unthunk(dy)
+        if dy isa CRC.AbstractZero
+            return (CRC.NoTangent(), CRC.ZeroTangent())
+        end
+        dA = CRC.unthunk(dy.graph)
+        if dA isa AbstractMatrix
+            dA = copy(dA)
+            dA[diagind(dA)] .= zero(eltype(dA))
+        end
+        dg = CRC.Tangent{typeof(g)}(
+            graph = dA,
+            num_nodes = CRC.NoTangent(),
+            num_edges = CRC.NoTangent(),
+            num_graphs = CRC.NoTangent(),
+            graph_indicator = CRC.NoTangent(),
+            ndata = dy.ndata,
+            edata = dy.edata,
+            gdata = dy.gdata,
+            is_coalesced = CRC.NoTangent(),
+        )
+        return (CRC.NoTangent(), dg)
+    end
+    return g_out, remove_self_loops_adjmat_pullback
+end
+
 CRC.@non_differentiable negative_sample(x...)
 CRC.@non_differentiable _add_self_loops_index(x...)
-CRC.@non_differentiable remove_self_loops(x...)  # TODO this is wrong, since g carries feature arrays, needs rrule
 CRC.@non_differentiable dense_zeros_like(x...)
 
 """
