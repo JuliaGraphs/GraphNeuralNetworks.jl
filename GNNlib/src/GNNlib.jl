@@ -74,6 +74,9 @@ export global_pool,
        topk_pool,
        topk_index
 
+include("layers/norm.jl")
+export pair_norm
+
 # include("layers/heteroconv.jl") # no functional part at the moment
 
 end #module

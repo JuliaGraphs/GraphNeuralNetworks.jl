@@ -64,6 +64,9 @@ export GlobalPool,
        TopKPool,
        topk_index
 
+include("layers/norm.jl")
+export PairNorm
+
 include("deprecations.jl")
 
 end

@@ -83,6 +83,7 @@ makedocs(;
                 "Basic layers" => "api/basic.md",
                 "Convolutional layers" => "api/conv.md",
                 "Pooling layers" => "api/pool.md",
+                "Normalization layers" => "api/norm.md",
                 "Temporal Convolutional layers" => "api/temporalconv.md",
                 "Hetero Convolutional layers" => "api/heteroconv.md",
             ]
