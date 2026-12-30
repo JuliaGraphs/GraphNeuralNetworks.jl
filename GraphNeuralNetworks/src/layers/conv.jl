@@ -1618,6 +1618,123 @@ function Base.show(io::IO, l::TransformerConv)
 end
 
 @doc raw"""
+    GPSConv(ch::Int, conv; [nheads, dropout, attn_dropout, act, norm, mlp_ratio, init])
+
+The graph transformer layer from the paper [Recipe for a General, Powerful, Scalable
+Graph Transformer](https://arxiv.org/abs/2205.12454) (GraphGPS).
+
+The layer combines a local message-passing layer `conv` with global multi-head
+self-attention over all the nodes of the graph:
+```math
+\begin{aligned}
+X_M &= \mathrm{Norm}_1\big(\mathrm{Dropout}(\mathrm{conv}(G, X)) + X\big) \\
+X_T &= \mathrm{Norm}_2\big(\mathrm{Dropout}(\mathrm{Attention}(X)) + X\big) \\
+H &= X_M + X_T \\
+X' &= \mathrm{Norm}_3\big(H + \mathrm{MLP}(H)\big)
+\end{aligned}
+```
+The residual connection and normalization after the MLP follow the authors' implementation
+and PyTorch Geometric's `GPSConv`, rather than a literal reading of Eq. (11) of the paper.
+
+When the input is a batch of graphs, each node attends only to the nodes of its own graph.
+The attention processes all `N` nodes of the batch as one sequence, so its arithmetic is
+quadratic in `N`, and a batch of several graphs also allocates an `N × N` Boolean mask.
+
+# Arguments
+
+- `ch`: Dimension of the input and output node features.
+- `conv`: The local message-passing layer, mapping `ch` to `ch` features, e.g. `GCNConv(ch => ch)`.
+    It is called as `conv(g, x)`, or as `conv(g, x, e)` when edge features `e` are given.
+    Edge features are used only by `conv`, not by the global attention.
+- `nheads`: Number of attention heads. `ch` must be divisible by `nheads`. Default `1`.
+- `dropout`: Dropout probability applied after the local and the global blocks and in the MLP.
+    Default `0`.
+- `attn_dropout`: Dropout probability of the attention weights. Default `0`.
+- `act`: Activation function of the MLP. Default `relu`.
+- `norm`: Function `ch -> layer` constructing the three normalization layers, or `nothing`
+    for no normalization. Default `BatchNorm`.
+- `mlp_ratio`: Positive integer, the hidden layer of the MLP has `mlp_ratio * ch` features.
+    Default `2`.
+- `init`: Weight initializer of the attention and MLP layers. Default `glorot_uniform`.
+
+The attention projections have bias terms, as in PyTorch's multi-head attention.
+
+# Forward
+
+    (l::GPSConv)(g::GNNGraph, x, [e])
+    (l::GPSConv)(g::GNNGraph)
+
+The second form uses the node features and, if present, the edge features stored in `g`,
+so `conv` must accept edge features when `g` has them.
+
+With the default `norm = BatchNorm`, in training mode the normalization statistics are
+computed over all the nodes of the input, across all the graphs of a batch, and an input with
+a single node cannot be used for training.
+
+# Examples
+
+```julia
+using GraphNeuralNetworks, Flux
+
+ch = 16
+g = rand_graph(10, 30)
+x = rand(Float32, ch, g.num_nodes)
+l = GPSConv(ch, GCNConv(ch => ch, relu); nheads = 4, dropout = 0.1)
+y = l(g, x)       # size: (ch, num_nodes)
+
+# with edge features, using a local layer that supports them
+e = rand(Float32, 2, g.num_edges)
+l = GPSConv(ch, GATv2Conv((ch, 2) => ch, add_self_loops = false); nheads = 4)
+y = l(g, x, e)
+```
+"""
+struct GPSConv{C, A, D, N1, N2, N3, M} <: GNNLayer
+    conv::C
+    attn::A
+    dropout::D
+    norm1::N1
+    norm2::N2
+    norm3::N3
+    mlp::M
+    channels::Int
+    nheads::Int
+end
+
+Flux.@layer GPSConv
+
+function GPSConv(ch::Int, conv;
+                 nheads::Int = 1,
+                 dropout = 0.0f0,
+                 attn_dropout = 0.0f0,
+                 act = relu,
+                 norm = BatchNorm,
+                 mlp_ratio::Int = 2,
+                 init = glorot_uniform)
+    ch > 0 || throw(ArgumentError("ch must be positive, got $ch"))
+    nheads > 0 || throw(ArgumentError("nheads must be positive, got $nheads"))
+    mlp_ratio > 0 || throw(ArgumentError("mlp_ratio must be positive, got $mlp_ratio"))
+    ch % nheads == 0 ||
+        throw(ArgumentError("ch = $ch should be divisible by nheads = $nheads"))
+    attn = Flux.Attention(ch; nheads, bias = true, dropout = attn_dropout, init)
+    mknorm() = isnothing(norm) ? identity : norm(ch)
+    hidden = mlp_ratio * ch
+    mlp = Chain(Dense(ch => hidden, act; init), Dropout(dropout),
+                Dense(hidden => ch; init), Dropout(dropout))
+    return GPSConv(conv, attn, Dropout(dropout), mknorm(), mknorm(), mknorm(), mlp,
+                   ch, nheads)
+end
+
+(l::GPSConv)(g, x, e = nothing) = GNNlib.gps_conv(l, g, x, e)
+
+function (l::GPSConv)(g::GNNGraph)
+    GNNGraph(g, ndata = l(g, node_features(g), edge_features(g)))
+end
+
+function Base.show(io::IO, l::GPSConv)
+    print(io, "GPSConv(", l.channels, ", ", l.conv, ", nheads=", l.nheads, ")")
+end
+
+@doc raw"""
     DConv(ch::Pair{Int, Int}, k::Int; init = glorot_uniform, bias = true)
 
 Diffusion convolution layer from the paper [Diffusion Convolutional Recurrent Neural Networks: Data-Driven Traffic Forecasting](https://arxiv.org/pdf/1707.01926).
