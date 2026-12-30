@@ -168,6 +168,80 @@
         @test dx.A ≈ ndx.A rtol = 1e-3
     end
 
+    @testset "AGNNConv with empty relations" begin
+        g = GNNHeteroGraph(((:A, :to, :B) => ([1, 2], [3, 4]),
+                            (:B, :to, :A) => (Int[], Int[]),
+                            (:C, :to, :A) => (Int[], Int[]),
+                            (:A, :to, :C) => (Int[], Int[]));
+                           num_nodes = Dict(:A => 3, :B => 5, :C => 0))
+        x = (A = rand(Float32, 4, 3), B = rand(Float32, 4, 5), C = rand(Float32, 4, 0))
+
+        # add_self_loops=true must not add self-loops to bipartite relations
+        agnn_layers = HeteroGraphConv([et => AGNNConv(add_self_loops = true) for et in g.etypes])
+        y_agnn = agnn_layers(g, x)
+        @test size(y_agnn.A) == (4, 3) && size(y_agnn.B) == (4, 5) && size(y_agnn.C) == (4, 0)
+        @test y_agnn.A == zeros(Float32, 4, 3)
+        f_agnn(x) = sum(sum, agnn_layers(g, x))
+        dx_agnn = gradient(f_agnn, x)[1]
+        _, (ndx_agnn,) = finitediff_withgradient(f_agnn, x)
+        @test dx_agnn.A ≈ ndx_agnn.A rtol = 1e-3
+        # nodes 3 and 4 have in-degree 1 in (:A, :to, :B), so softmax is constant 1 and dx.B == 0
+        @test dx_agnn.B ≈ ndx_agnn.B rtol = 1e-3 atol = 1e-4
+    end
+
+    @testset "TransformerConv with empty relations" begin
+        g = GNNHeteroGraph(((:A, :to, :B) => ([1, 2], [3, 4]),
+                            (:B, :to, :A) => (Int[], Int[]),
+                            (:C, :to, :A) => (Int[], Int[]),
+                            (:A, :to, :C) => (Int[], Int[]));
+                           num_nodes = Dict(:A => 3, :B => 5, :C => 0))
+        x = (A = rand(Float32, 4, 3), B = rand(Float32, 4, 5), C = rand(Float32, 4, 0))
+
+        # add_self_loops=true on bipartite empty relations preserves root_weight
+        tr_layers = HeteroGraphConv([et => TransformerConv(4 => 2; heads = 2, add_self_loops = true)
+                                     for et in g.etypes])
+        y_tr = tr_layers(g, x)
+        @test size(y_tr.A) == (4, 3) && size(y_tr.B) == (4, 5) && size(y_tr.C) == (4, 0)
+        l_BA = tr_layers.layers[findfirst(==((:B, :to, :A)), tr_layers.etypes)]
+        l_CA = tr_layers.layers[findfirst(==((:C, :to, :A)), tr_layers.etypes)]
+        @test y_tr.A ≈ l_BA.W1(x.A) .+ l_CA.W1(x.A)
+        f_tr(x) = sum(sum, tr_layers(g, x))
+        dx_tr = gradient(f_tr, x)[1]
+        _, (ndx_tr,) = finitediff_withgradient(f_tr, x)
+        @test dx_tr.A ≈ ndx_tr.A rtol = 1e-3
+        @test dx_tr.B ≈ ndx_tr.B rtol = 1e-3
+    end
+
+    @testset "GMMConv with empty relations" begin
+        # empty relation preserves bias & residual while aggregating with non-empty relation
+        ein = 3
+        ge = GNNHeteroGraph(((:A, :to, :B) => ([1, 2], [3, 4]),
+                             (:B, :to, :A) => (Int[], Int[]),
+                             (:C, :to, :A) => ([1], [1]));
+                            num_nodes = Dict(:A => 3, :B => 5, :C => 2),
+                            edata = Dict((:A, :to, :B) => rand(Float32, ein, 2),
+                                         (:B, :to, :A) => zeros(Float32, ein, 0),
+                                         (:C, :to, :A) => rand(Float32, ein, 1)))
+        xe = (A = rand(Float32, 4, 3), B = rand(Float32, 4, 5), C = rand(Float32, 4, 2))
+        l_AB = GMMConv((4, ein) => 4, tanh; K = 2, residual = true)
+        l_BA = GMMConv((4, ein) => 4, tanh; K = 2, residual = true)
+        l_BA.bias .= Float32[0.1, 0.2, 0.3, 0.4]
+        l_CA = GMMConv((4, ein) => 4, tanh; K = 2, residual = false)
+        gmm_layers = HeteroGraphConv((:A, :to, :B) => l_AB,
+                                     (:B, :to, :A) => l_BA,
+                                     (:C, :to, :A) => l_CA)
+        y_gmm = gmm_layers(ge, xe)
+        @test size(y_gmm.A) == (4, 3) && size(y_gmm.B) == (4, 5)
+        expected_BA = tanh.(zeros(Float32, 4, 3) .+ l_BA.bias) .+ xe.A
+        @test y_gmm.A ≈ expected_BA .+ l_CA(edge_type_subgraph(ge, (:C, :to, :A)), (xe.C, xe.A))
+        f_gmm(xe) = sum(abs2, gmm_layers(ge, xe).A) + sum(abs2, gmm_layers(ge, xe).B)
+        dx_gmm = gradient(f_gmm, xe)[1]
+        _, (ndx_gmm,) = finitediff_withgradient(f_gmm, xe)
+        @test dx_gmm.A ≈ ndx_gmm.A rtol = 1e-3
+        @test dx_gmm.B ≈ ndx_gmm.B rtol = 1e-3
+        @test dx_gmm.C ≈ ndx_gmm.C rtol = 1e-3
+    end
+
     @testset "GCNConv" begin
         g = rand_bipartite_heterograph((2,3), 6)
         x = (A = rand(Float32, 4,2), B = rand(Float32, 4, 3))

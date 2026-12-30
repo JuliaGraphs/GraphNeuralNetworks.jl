@@ -356,12 +356,12 @@ function agnn_conv(l, g::AbstractGNNGraph, x)
 
     xj, xi = expand_srcdst(g, x)
 
-    xi_n = xi ./ sqrt.(sum(xi .^ 2, dims = 1))
-    if xj !== xi
-        xj_n = xj ./ sqrt.(sum(xj .^ 2, dims = 1))
-    else
-        xj_n = xi_n
+    if isempty(last(edge_index(g)))
+        # Zygote's broadcast pullback mis-sizes gradients of empty arrays (FluxML/Zygote.jl#1530)
+        return zero(xi)
     end
+
+    xj_n, xi_n = map_srcdst(y -> y ./ sqrt.(sum(y .^ 2, dims = 1)), g, x)
     cos_dist = apply_edges(xi_dot_xj, g, xi = xi_n, xj = xj_n)
     α = softmax_edge_neighbors(g, l.β .* cos_dist)
 
@@ -400,17 +400,23 @@ function gmm_conv(l, g::AbstractGNNGraph, x, e::AbstractMatrix)
     xj, xi = expand_srcdst(g, x)
 
     num_edges = size(e, 2)
-    w = reshape(e, (ein, 1, num_edges))
-    mu = reshape(l.mu, (ein, l.K, 1))
+    if iszero(num_edges)
+        # Zygote's broadcast pullback mis-sizes gradients of empty arrays (FluxML/Zygote.jl#1530)
+        # Guard before the kernel computation, which also broadcasts (ein, 1, 0) against (ein, K, 1).
+        m = zeros_like(xi, promote_type(eltype(xi), eltype(e)), (out, size(xi, 2)))
+    else
+        w = reshape(e, (ein, 1, num_edges))
+        mu = reshape(l.mu, (ein, l.K, 1))
 
-    w = @. -((w - mu)^2) / 2
-    w = w .* reshape(l.sigma_inv .^ 2, (ein, l.K, 1))
-    w = exp.(sum(w, dims = 1)) # (1, K, num_edge) 
+        w = @. -((w - mu)^2) / 2
+        w = w .* reshape(l.sigma_inv .^ 2, (ein, l.K, 1))
+        w = exp.(sum(w, dims = 1)) # (1, K, num_edge) 
 
-    xj = reshape(l.dense_x(xj), (out, l.K, :)) # (out, K, num_nodes)
+        xj = reshape(l.dense_x(xj), (out, l.K, :)) # (out, K, num_nodes)
 
-    m = propagate(e_mul_xj, g, mean, xj = xj, e = w)
-    m = dropdims(mean(m, dims = 2), dims = 2) # (out, num_nodes)  
+        m = propagate(e_mul_xj, g, mean, xj = xj, e = w)
+        m = dropdims(mean(m, dims = 2), dims = 2) # (out, num_nodes)  
+    end
 
     m = l.σ.(m .+ l.bias)
 
@@ -601,11 +607,14 @@ function transformer_conv(l, g::AbstractGNNGraph, x,  e::Union{AbstractMatrix, N
 
     message_uij = Fix1(transformer_message_uij, l)
     m = apply_edges(message_uij, g; xi = (; W3x), xj = (; W4x), e = (; W6e))
-    α = softmax_edge_neighbors(g, m)
-    α_val = propagate(transformer_message_main, g, +; 
-                     xi = (; W3x), xj = (; W2x), e = (; W6e, α))
-
-    h = α_val
+    if isempty(m)
+        # Zygote's broadcast pullback mis-sizes gradients of empty arrays (FluxML/Zygote.jl#1530)
+        h = zero(W3x)
+    else
+        α = softmax_edge_neighbors(g, m)
+        h = propagate(transformer_message_main, g, +;
+                      xi = (; W3x), xj = (; W2x), e = (; W6e, α))
+    end
     if l.concat
         h = reshape(h, out * heads, :)  # concatenate heads
     else
