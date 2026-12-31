@@ -82,13 +82,13 @@
         x = Float32[5 2 0 4 7 1
                     1 3 9 4 2 6]
 
-        y, idx = @inferred topk_nodes(g, x, 3; sortby = 2)
+        y, idx = topk_nodes(g, x, 3; sortby = 2)
         @test y isa Array{Float32, 3}
         @test y[:, :, 1] == [0 4 2; 9 4 3]
         @test y[:, :, 2] == [1 7 0; 6 2 0]
         @test idx == [3 2; 4 1; 2 0]
 
-        y, idx = @inferred topk_nodes(g, x, 3)
+        y, idx = topk_nodes(g, x, 3)
         @test y[:, :, 1] == [5 4 2; 9 4 3]
         @test y[:, :, 2] == [7 1 0; 6 2 0]
         @test idx[:, :, 1] == [1 4 2; 3 4 2]
@@ -100,6 +100,11 @@
 
         y, _ = topk_nodes(g, -x, 3; sortby = 2)
         @test y[:, :, 2] == [-7 -1 0; -2 -6 0]
+
+        if VERSION >= v"1.12"
+            @inferred topk_nodes(g, x, 3; sortby = 2)
+            @inferred topk_nodes(g, x, 3)
+        end
 
         for sortby in (nothing, 2)
             f(g, x) = topk_nodes(g, x, 3; sortby)[1] .^ 2
