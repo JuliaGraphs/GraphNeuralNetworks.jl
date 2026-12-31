@@ -14,6 +14,7 @@ softmax_nodes
 softmax_edges
 broadcast_nodes
 broadcast_edges
+topk_nodes
 ```
 
 ## Neighborhood operations

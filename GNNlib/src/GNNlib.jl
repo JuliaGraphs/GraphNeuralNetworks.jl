@@ -20,7 +20,8 @@ export reduce_nodes,
        softmax_edges,
        broadcast_nodes,
        broadcast_edges,
-       softmax_edge_neighbors
+       softmax_edge_neighbors,
+       topk_nodes
 
 include("msgpass.jl")
 export apply_edges,
