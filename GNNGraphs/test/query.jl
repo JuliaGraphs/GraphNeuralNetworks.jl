@@ -284,11 +284,12 @@ end
             Adense_f32 = adjacency_matrix(g, Float32, fmt = :dense)
             @test Adense_f32 isa Matrix{Float32}
             @test Adense_f32 ≈ a
-            if GRAPH_T == :dense
-                Adense_in = adjacency_matrix(g, Float32, dir = :in, fmt = :dense)
-                @test Adense_in isa Matrix{Float32}
-                @test Adense_in ≈ a'
-            end
+            Adense_in = adjacency_matrix(g, Float32, dir = :in, fmt = :dense)
+            @test Adense_in isa Matrix{Float32}
+            @test Adense_in ≈ a'
+            Asparse_in = adjacency_matrix(g, Float32, dir = :in, fmt = :sparse)
+            @test Asparse_in isa SparseMatrixCSC{Float32, Int}
+            @test Asparse_in ≈ a'
             d_unw = degree(g, Float32; edge_weight = false)
             @test eltype(d_unw) == Float32
         end
