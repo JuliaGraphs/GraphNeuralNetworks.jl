@@ -26,14 +26,9 @@ end
 @testitem "TGCNCell" setup=[TemporalConvTestModule, TestModule] begin
     using .TemporalConvTestModule, .TestModule
 
-    # Mooncake is skipped here: it returns wrong gradients through the cell's
-    # sigmoid gates (`Dense(_, sigmoid)`) on a fraction of inputs, so the check is
-    # flaky (Zygote and finite differences agree). Upstream Mooncake bug with
-    # NNlib.sigmoid: https://github.com/chalk-lab/Mooncake.jl/issues/1257.
-    # Enzyme is also skipped: compiling the gradient of the packaged cell hangs
+    # Enzyme is skipped: compiling the gradient of the packaged cell hangs
     # (25+ minutes with no output), so enabling it would stall the whole suite.
-    # Reference against Zygote only.
-    ad_backends = [Flux.AutoZygote()]
+    ad_backends = [Flux.AutoZygote(), Flux.AutoMooncake()]
 
     # Test with default activation function
     cell = GraphNeuralNetworks.TGCNCell(in_channel => out_channel)
@@ -62,11 +57,8 @@ end
 @testitem "TGCN" setup=[TemporalConvTestModule, TestModule] begin
     using .TemporalConvTestModule, .TestModule
 
-    # Mooncake is skipped here (see the TGCNCell test item and
-    # https://github.com/chalk-lab/Mooncake.jl/issues/1257): it returns wrong
-    # gradients through the cell's sigmoid gates on some inputs. Enzyme is also
-    # skipped: it inherits TGCNCell's compile hang. Zygote only.
-    ad_backends = [Flux.AutoZygote()]
+    # Enzyme is skipped: it inherits TGCNCell's compile hang.
+    ad_backends = [Flux.AutoZygote(), Flux.AutoMooncake()]
 
     # Test with default activation function
     layer = TGCN(in_channel => out_channel)
@@ -182,11 +174,12 @@ end
     # transposed graph with the keyword `GNNGraph` constructor, whose locals are
     # union-typed across its `graph_type` branches, and Enzyme fails there with an
     # IllegalTypeAnalysisException (it does not treat `ignore_derivatives` as
-    # inactive). Zygote only.
+    # inactive).
+    ad_backends = [Flux.AutoZygote(), Flux.AutoMooncake()]
     # with no initial state
-    test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+    test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW; ad_backends)
     # with initial state
-    test_gradients(cell, g, g.x, h, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+    test_gradients(cell, g, g.x, h, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW; ad_backends)
 end
 
 @testitem "DCGRU" setup=[TemporalConvTestModule, TestModule] begin
@@ -197,17 +190,18 @@ end
     state0 = rand(Float32, out_channel, g.num_nodes)
     y = layer(g, x)
     @test size(y) == (out_channel, timesteps, g.num_nodes)
-    # Enzyme is skipped (see the DCGRUCell test item). Zygote only.
+    # Enzyme is skipped (see the DCGRUCell test item).
+    ad_backends = [Flux.AutoZygote(), Flux.AutoMooncake()]
     # with no initial state
-    test_gradients(layer, g, x, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+    test_gradients(layer, g, x, rtol=RTOL_LOW, atol=ATOL_LOW; ad_backends)
     # with initial state
-    test_gradients(layer, g, x, state0, rtol=RTOL_LOW, atol=ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+    test_gradients(layer, g, x, state0, rtol=RTOL_LOW, atol=ATOL_LOW; ad_backends)
 
     # interplay with GNNChain
     model = GNNChain(DCGRU(in_channel => out_channel, 2), Dense(out_channel, 1))
     y = model(g, x)
     @test size(y) == (1, timesteps, g.num_nodes)
-    test_gradients(model, g, x, rtol = RTOL_LOW, atol = ATOL_LOW, ad_backends = [Flux.AutoZygote()])
+    test_gradients(model, g, x, rtol = RTOL_LOW, atol = ATOL_LOW; ad_backends)
 end
 
 @testitem "EvolveGCNOCell" setup=[TemporalConvTestModule, TestModule] begin
@@ -216,12 +210,11 @@ end
     y, state = cell(g, g.x)
     @test size(y) == (out_channel, g.num_nodes)
     # with no initial state
-    test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW,
-                   ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
+    test_gradients(cell, g, g.x, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW)
     # with initial state: `state.weight` and `state.lstm[1]` are the same array
-    # (`LSTMCell` returns `h, (h, c)`). Enzyme gives aliased inputs one shadow that sums
-    # both slots' gradients (EnzymeAD/Enzyme.jl#3408), while Zygote and finite
-    # differences report each slot separately.
+    # (`LSTMCell` returns `h, (h, c)`). Enzyme and Mooncake give aliased inputs
+    # one shadow that sums both slots' gradients (EnzymeAD/Enzyme.jl#3408), while
+    # Zygote and finite differences report each slot separately.
     test_gradients(cell, g, g.x, state, loss=cell_loss, rtol=RTOL_LOW, atol=ATOL_LOW,
                    ad_backends = [Flux.AutoZygote()])
 end
