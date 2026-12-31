@@ -18,8 +18,7 @@
 
         Flux.testmode!(gnn)
 
-        test_gradients(gnn, g, x, rtol = 1e-5, enzyme_dense = false,
-                       ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
+        test_gradients(gnn, g, x, rtol = 1e-5, enzyme_dense = false)
 
         @testset "constructor with names" begin
             m = GNNChain(GCNConv(din => d),
@@ -54,8 +53,7 @@
 
             Flux.trainmode!(gnn)
 
-            test_gradients(gnn, g, x, rtol = 1e-4, atol=1e-4, enzyme_dense = false,
-                           ad_backends = [Flux.AutoZygote(), Flux.AutoEnzyme()])
+            test_gradients(gnn, g, x, rtol = 1e-4, atol=1e-4, enzyme_dense = false)
         end
     end
 

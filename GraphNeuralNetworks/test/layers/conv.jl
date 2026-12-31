@@ -753,12 +753,15 @@ end
 
 @testitem "DConv" setup=[TolSnippet, TestModule] begin
     using .TestModule
+    # Enzyme is skipped: `d_conv` builds the reversed graph via the keyword `GNNGraph`
+    # constructor (see DCGRUCell in temporalconv.jl).
+    ad_backends = [Flux.AutoZygote(), Flux.AutoMooncake()]
     K = [1, 2, 3] # for different number of hops
     for k in K
         l = DConv(D_IN => D_OUT, k)
         for g in TEST_GRAPHS
             @test size(l(g, g.x)) == (D_OUT, g.num_nodes)
-            test_gradients(l, g, g.x, rtol = RTOL_HIGH, ad_backends = [Flux.AutoZygote()])
+            test_gradients(l, g, g.x, rtol = RTOL_HIGH; ad_backends)
         end
     end
 end
