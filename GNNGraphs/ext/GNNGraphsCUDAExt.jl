@@ -39,10 +39,12 @@ end
 
 # Convert
 
-function GNNGraphs.to_sparse(coo::CUDA_COO_T, T = nothing; dir = :out, num_nodes = nothing,
-                   weighted = true, is_coalesced = false)
+GNNGraphs.to_sparse(coo::CUDA_COO_T, ::Nothing = nothing; kws...) =
+    GNNGraphs.to_sparse(coo, GNNGraphs._default_coo_eltype(coo); kws...)
+
+function GNNGraphs.to_sparse(coo::CUDA_COO_T, ::Type{T}; dir = :out, num_nodes = nothing,
+                             weighted = true, is_coalesced = false) where {T}
     s, t, eweight = coo
-    T = T === nothing ? (eweight === nothing ? eltype(s) : eltype(eweight)) : T
 
     if eweight === nothing || !weighted
         eweight = fill!(similar(s, T), 1)

@@ -131,7 +131,7 @@ function GNNGraph(graph::T,
                        graph_indicator, ndata, edata, gdata, false)
 end
 
-function GNNGraph(data::D;
+Base.@constprop :aggressive function GNNGraph(data::D;
                   num_nodes = nothing,
                   graph_indicator = nothing,
                   graph_type = :coo,
@@ -139,8 +139,8 @@ function GNNGraph(data::D;
                   ndata = nothing,
                   edata = nothing,
                   gdata = nothing) where {D <: Union{COO_T, ADJMAT_T, ADJLIST_T}}
-    @assert graph_type ∈ [:coo, :dense, :sparse] "Invalid graph_type $graph_type requested"
-    @assert dir ∈ [:in, :out]
+    @assert graph_type ∈ (:coo, :dense, :sparse) "Invalid graph_type $graph_type requested"
+    @assert dir ∈ (:in, :out)
 
     if num_nodes === nothing && ndata !== nothing
         # Infer num_nodes from ndata
@@ -192,7 +192,7 @@ end
 Base.zero(::Type{G}) where {G <: GNNGraph} = G(0)
 
 # COO convenience constructors
-function GNNGraph(s::AbstractVector, t::AbstractVector, v = nothing; kws...)
+Base.@constprop :aggressive function GNNGraph(s::AbstractVector, t::AbstractVector, v = nothing; kws...)
     return GNNGraph((s, t, v); kws...)
 end
 GNNGraph((s, t)::NTuple{2}; kws...) = GNNGraph((s, t, nothing); kws...)
