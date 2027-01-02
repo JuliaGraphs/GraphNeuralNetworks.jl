@@ -301,6 +301,7 @@ end
 binarize(x, T::DataType = Bool) = ifelse.(x .> 0, one(T), zero(T))
 
 CRC.@non_differentiable binarize(x...)
+CRC.@non_differentiable numnonzeros(x...)
 CRC.@non_differentiable edge_encoding(x...)
 CRC.@non_differentiable edge_decoding(x...)
 

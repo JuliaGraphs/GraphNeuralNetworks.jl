@@ -16,7 +16,15 @@
         @test adjacency_matrix(g) == A
         @test g.num_edges == sum(A)
         @test adjacency_matrix(fg2) == A2
-        @test fg2.num_edges == sum(A2)
+        # Node 1 already has a self-loop. COO stores a second (1, 1) edge,
+        # while an adjacency matrix adds 1 to the existing entry.
+        if GRAPH_T == :coo
+            @test fg2.num_edges == sum(A2)
+        else
+            @test fg2.num_edges == count(!=(0), A2)
+            @test fg2 == GNNGraph(A2; graph_type = GRAPH_T)
+        end
+        @test fg2.num_edges == length(edge_index(fg2)[1])
     end
 end
 
