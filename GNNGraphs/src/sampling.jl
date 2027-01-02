@@ -1,5 +1,5 @@
 """
-    NeighborLoader(graph; num_neighbors, input_nodes, num_layers, [batch_size])
+    NeighborLoader(graph; num_neighbors, num_layers, [input_nodes, batch_size])
 
 A data structure for sampling neighbors from a graph for training Graph Neural Networks (GNNs). 
 It supports multi-layer sampling of neighbors for a batch of input nodes, useful for mini-batch training
@@ -8,7 +8,7 @@ originally introduced in ["Inductive Representation Learning on Large Graphs"}(h
 # Fields
 - `graph::GNNGraph`: The input graph.
 - `num_neighbors::Vector{Int}`: A vector specifying the number of neighbors to sample per node at each GNN layer.
-- `input_nodes::Vector{Int}`: A vector containing the starting nodes for neighbor sampling.
+- `input_nodes::Vector{Int}`: A vector containing the starting nodes for neighbor sampling. If not specified, it defaults to all the nodes of `graph`.
 - `num_layers::Int`: The number of layers for neighborhood expansion (how far to sample neighbors).
 - `batch_size::Union{Int, Nothing}`: The size of the batch. If not specified, it defaults to the number of `input_nodes`.
 
@@ -34,11 +34,17 @@ struct NeighborLoader
     neighbors_cache::Dict{Int, Vector{Int}}  # Cache neighbors to avoid recomputation
 end
 
-function NeighborLoader(graph::GNNGraph; num_neighbors::Vector{Int}, input_nodes::Vector{Int}=nothing, 
+function NeighborLoader(graph::GNNGraph; num_neighbors::Vector{Int}, input_nodes::Union{Vector{Int}, Nothing}=nothing, 
                         num_layers::Int, batch_size::Union{Int, Nothing}=nothing)
-    return NeighborLoader(graph, num_neighbors, input_nodes === nothing ? collect(1:graph.num_nodes) : input_nodes, num_layers, 
+    input_nodes = input_nodes === nothing ? collect(1:graph.num_nodes) : input_nodes
+    return NeighborLoader(graph, num_neighbors, input_nodes, num_layers, 
                             batch_size === nothing ? length(input_nodes) : batch_size, Dict{Int, Vector{Int}}())
 end
+
+# The number of batches
+Base.length(loader::NeighborLoader) = isempty(loader.input_nodes) ? 0 :
+                                      cld(length(loader.input_nodes), loader.batch_size)
+Base.eltype(::Type{NeighborLoader}) = GNNGraph
 
 # Function to get cached neighbors or compute them
 function get_neighbors(loader::NeighborLoader, node::Int)
@@ -283,29 +289,17 @@ function Graphs.induced_subgraph(graph::GNNGraph, nodes::Vector{Int})
         return GNNGraph()  # Return empty graph if no nodes are provided
     end
 
-    node_map = Dict(node => i for (i, node) in enumerate(nodes))
+    allunique(nodes) || throw(ArgumentError("the `nodes` of an induced subgraph must be distinct"))
+    s, t = edge_index(graph)
+    w = get_edge_weight(graph)
 
-    edge_list = [collect(t) for t in zip(edge_index(graph)[1],edge_index(graph)[2])]
+    # old node id -> new node id, 0 if not in the subgraph
+    node_map = zeros(Int, graph.num_nodes)
+    node_map[nodes] = 1:length(nodes)
+    eids = findall((node_map[s] .> 0) .& (node_map[t] .> 0))
 
-    # Collect edges to add
-    source = Int[]
-    target = Int[]
-    eindices = Int[]
-    for node in nodes
-        neighbors = Graphs.neighbors(graph, node, dir = :in)
-        for neighbor in neighbors
-            if neighbor in keys(node_map)
-                push!(target, node_map[node])
-                push!(source, node_map[neighbor])
-                eindex = findfirst(x -> x == [neighbor, node], edge_list)
-                push!(eindices, eindex)
-            end
-        end
-    end
-
-    # Extract features for the new nodes
-    new_ndata = getobs(graph.ndata, nodes)
-    new_edata = getobs(graph.edata, eindices)
-
-    return GNNGraph(source, target, num_nodes = length(node_map), ndata = new_ndata, edata = new_edata) 
+    graph_new = (node_map[s[eids]], node_map[t[eids]], isnothing(w) ? nothing : w[eids])
+    return GNNGraph(graph_new; num_nodes = length(nodes),
+                    ndata = getobs(graph.ndata, nodes),
+                    edata = getobs(graph.edata, eids))
 end
