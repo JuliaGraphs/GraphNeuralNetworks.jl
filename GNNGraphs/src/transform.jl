@@ -934,6 +934,9 @@ end
 
 Return a graph containing random negative edges (i.e. non-edges) from graph `g` as edges.
 
+The edges are sampled uniformly among the pairs of distinct nodes not connected in `g`,
+without repetitions. Fewer than `num_neg_edges` edges may be returned if `g` is dense.
+
 If `bidirected=true`, the output graph will be bidirected and there will be no
 leakage from the origin graph.
 
@@ -953,26 +956,28 @@ function negative_sample(g::GNNGraph;
     dev = get_device(s)
     cdev = cpu_device()
     s, t = s |> cdev, t |> cdev
-    idx_pos, maxid = edge_encoding(s, t, n)
+    # If `bidirected`, sample each pair of nodes once. The reverse edges are added below.
+    directed = !bidirected
+    idx_pos, maxid = edge_encoding(s, t, n; directed)
+    idx_pos = unique(idx_pos)
     if bidirected
         num_neg_edges = num_neg_edges ÷ 2
-        pneg = 1 - g.num_edges / 2maxid # prob of selecting negative edge
-    else
-        pneg = 1 - g.num_edges / 2maxid # prob of selecting negative edge
     end
-    # pneg * sample_prob * maxid == num_neg_edges
-    sample_prob = min(1, num_neg_edges / (pneg * maxid) * 1.1)
+    num_free = maxid - length(idx_pos)
+    # sample_prob * num_free is slightly more than num_neg_edges
+    sample_prob = num_free == 0 ? 0.0 : min(1.0, 1.1 * num_neg_edges / num_free)
     idx_neg = Int[]
     for _ in 1:max_trials
         rnd = randsubseq(1:maxid, sample_prob)
         setdiff!(rnd, idx_pos)
         union!(idx_neg, rnd)
         if length(idx_neg) >= num_neg_edges
-            idx_neg = idx_neg[1:num_neg_edges]
+            # `rnd` is sorted, so taking the first ones would leave out the last nodes
+            idx_neg = StatsBase.sample(idx_neg, num_neg_edges; replace = false)
             break
         end
     end
-    s_neg, t_neg = edge_decoding(idx_neg, n)
+    s_neg, t_neg = edge_decoding(idx_neg, n; directed)
     if bidirected
         s_neg, t_neg = [s_neg; t_neg], [t_neg; s_neg]
     end

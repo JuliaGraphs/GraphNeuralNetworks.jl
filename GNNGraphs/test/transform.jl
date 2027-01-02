@@ -601,6 +601,39 @@ end
             @test intersect(g, gneg).num_edges == 0
         end
     end 
+
+    @testset "no repeated edges" begin
+        g = rand_graph(20, 60, bidirected = true)
+        for _ in 1:20
+            gneg = negative_sample(g)
+            @test gneg.num_edges == 60
+            @test !has_multi_edges(gneg)
+            @test !has_self_loops(gneg)
+        end
+    end
+
+    @testset "no leakage of reversed edges" begin
+        g = rand_graph(10, 30, bidirected = false)
+        gneg = negative_sample(g; bidirected = true)
+        @test is_bidirected(gneg)
+        @test intersect(g, gneg).num_edges == 0
+    end
+
+    @testset "uniform over the nodes" begin
+        Random.seed!(17)
+        # all nodes of a cycle have the same number of non-neighbors
+        for g in (GNNGraph(cycle_graph(50)), GNNGraph(collect(1:50), [2:50; 1]))
+            counts = sum(degree(negative_sample(g); dir = :out) for _ in 1:1000)
+            # the last nodes are sampled as often as the others
+            @test sum(counts[41:50]) / sum(counts) ≈ 0.2 rtol=0.05
+        end
+    end
+
+    @testset "complete graph" begin
+        g = GNNGraph(complete_graph(5))
+        @test negative_sample(g).num_edges == 0
+        @test negative_sample(g; bidirected = false).num_edges == 0
+    end
 end
 
 @testitem "rand_edge_split" setup=[GraphsTestModule] begin
