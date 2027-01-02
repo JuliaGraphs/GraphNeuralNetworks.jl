@@ -99,6 +99,26 @@ end
     
     @test subgraph.num_nodes == 1 
     @test subgraph.num_edges == 0 
+
+    @testset "edge weights, repeated edges and order of the nodes" begin
+        s = [1, 2, 3, 1, 1, 4]
+        t = [2, 3, 1, 3, 2, 1]
+        w = Float32[10, 20, 30, 40, 50, 60]
+        g = GNNGraph((s, t, w), ndata = (; x = [1, 2, 3, 4]), edata = (; e = 1:6))
+        nodes = [3, 1, 2]
+        sg = Graphs.induced_subgraph(g, nodes)
+        @test sg.num_nodes == 3
+        @test sg.num_edges == 5
+        @test sg.ndata.x == nodes
+        # each edge keeps its weight and features
+        snew, tnew = edge_index(sg)
+        @test nodes[snew] == s[sg.edata.e]
+        @test nodes[tnew] == t[sg.edata.e]
+        @test get_edge_weight(sg) == w[sg.edata.e]
+        @test sort(sg.edata.e) == 1:5
+
+        @test_throws ArgumentError Graphs.induced_subgraph(g, [1, 1])
+    end
 end
 
 @testitem "NeighborLoader"  setup=[GraphsTestModule] begin
@@ -222,5 +242,19 @@ end
 
         # Test if the mini-batch graph contains only the input nodes
         @test size(mini_batch_gnn.x, 2) == 2  # No neighbors should be sampled, only nodes 1 and 2 should be in the graph
+    end
+
+    @testset "default input_nodes and number of batches" begin
+        g = rand_graph(10, 20, edge_weight = rand(Float32, 10))
+        loader = NeighborLoader(g; num_neighbors = [2], num_layers = 1)
+        @test loader.input_nodes == 1:10
+        @test length(loader) == 1
+        @test only(collect(loader)).num_nodes == 10
+        @test sort(get_edge_weight(first(loader))) == sort(get_edge_weight(g))
+
+        loader = NeighborLoader(g; num_neighbors = [2], num_layers = 1, batch_size = 3)
+        @test length(loader) == 4
+        @test collect(loader) isa Vector{GNNGraph}
+        @test length(collect(loader)) == 4
     end
 end
